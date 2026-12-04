@@ -13,14 +13,19 @@
 <small>Width, drawers and extra shelves drive the rate model. Height and depth describe scope only. Price extra storage, unusual depth or finishes through the allowances above. Delivered panels replace the standard board, cutting and freight allowance.</small>
 <label>Scope and finish for the client<textarea name="scope" maxlength="200" rows="3" required></textarea></label></section>
 <section><h2>03　Consultation</h2><label>Business reply email<input name="reply" type="email" required maxlength="70"></label>
-<label>Booking link (optional)<input name="booking" type="url" pattern="https://.+" placeholder="https://…"></label>
-<small>Without a link, the email requests two suitable times for a 20-minute call. No appointment is booked automatically.</small></section></form></div>
+<label>Google Calendar booking link · from Settings B15<input name="booking" type="url" pattern="https://.+" placeholder="https://…"></label>
+<small>Load the latest Studio Rates CSV to fill this link. Without a link, the email requests two suitable times for a 20-minute call. No appointment is booked automatically.</small></section></form></div>
 <aside><h2>04　Internal estimate</h2><label>Load Studio Rates CSV from the quote calculator<input type="file" id="rates" accept=".csv"></label><small>Use the Studio Rates tab, not the supplier Prices tab. Rates stay in memory until you close or refresh.</small>
 <output id="amount"></output><p id="note" role="status"></p>
 <label><input id="review" type="checkbox"> I checked the scope, rates, GST basis and recipient.</label>
 <nav><button id="save">Save project</button><button id="pdf">Preview PDF</button><button id="email">Email draft + PDF</button></nav>
 <small>Review the downloaded .eml in a compatible mail app and send it yourself. Record the issued revision in Operations. This is a budget estimate only.</small>
 <div id="preview"></div></aside></main><script>const keys=["boards","cut","kit","runner","design","shop","install","base","margin","risk","overhead","gst","approved","identity","D17","E17","F17","D18","E18","F18","D19","E19","F19","D20","E20","F20","D21","E21","F21","D22","E22","F22","D23","E23","F23","D24","E24","F24","D25","E25","F25","D28","E28","F28","D29","E29","F29","D30","E30","F30"];
+function calendarLink(text){
+ const value=(text.match(/,FS_BOOKING=([^\r\n,]*)/)||[])[1]?.trim()||'';
+ if(value&&!/^https:\/\/(calendar\.app\.google\/[^\s]+|calendar\.google\.com\/calendar\/(?:u\/\d+\/)?appointments\/schedules\/[^\s]+|calendar\.app\.goo\.gl\/[^\s]+)$/i.test(value))throw Error('Check the Google booking page link in Settings B15.');
+ return value
+}
 function parse(text){
  let r={};for(let l of text.trim().split(/\r?\n/).slice(1)){let [k,v]=l.split(',');if(!k)continue;if(!v||!/^\d+(\.\d+)?%?$/.test(v))throw Error('Check Studio Rates CSV values.');r[k]=parseFloat(v)/(v.endsWith('%')?100:1)}
  if(!keys.every(k=>Number.isFinite(r[k]))||r.margin>=1||![0,0.1].includes(r.gst))throw Error('Check rate columns, margin and GST.');return r
@@ -80,10 +85,10 @@ function render(reset=true){
  }catch(e){$('note').textContent=e.message}
 }
 form.onsubmit=e=>e.preventDefault();form.oninput=()=>render();f.product.onchange=()=>{defaults();render()};$('review').onchange=()=>render(false);
-$('rates').onchange=async e=>{rates=null;render();try{rates=parse(await e.target.files[0].text());render()}catch(err){$('note').textContent=err.message}e.target.value=''};
+$('rates').onchange=async e=>{rates=null;render();try{const raw=await e.target.files[0].text();const link=calendarLink(raw);rates=parse(raw);rates.booking=link;if(raw.includes('FS_BOOKING='))f.booking.value=link;render()}catch(err){$('note').textContent=err.message}e.target.value=''};
 $('save').onclick=()=>download((f.ref.value||'FS')+'-private.json',JSON.stringify({kind:'FS-quote',values:data()},null,2),'application/json');
 $('load').onchange=async e=>{try{let a=JSON.parse(await e.target.files[0].text());
- if(a.kind==='FS-quote'){for(let k of Object.keys(data()))f[k].value=a.values[k]??''}
+ if(a.kind==='FS-quote'){for(let k of Object.keys(data()))f[k].value=a.values[k]??'';if(!f.booking.value&&rates?.booking)f.booking.value=rates.booking}
  else if(a.product==='FS02'&&a.p){let t=a.p;f.product.value='Custom workdesk';defaults();f.width.value=+t.left+(+t.centre)+(+t.right);f.height.value=t.height;f.depth.value=t.wing;f.drawers.value=t.drawers;f.shelves.value=Math.max(0,t.shelves-3);f.ref.value=a.ref||''}
  else if(Array.isArray(a.cabinets)){f.product.value='Entertainment unit';defaults();f.width.value=Math.round(a.cabinets.reduce((n,c)=>n+c.qty*c.width*25.4,0));f.height.value=Math.round((a.cabHeight+(a.kickHeight||0))*25.4);f.depth.value=Math.round(a.cabDepth*25.4);f.shelves.value=Math.max(0,a.cabinets.reduce((n,c)=>n+c.qty*(c.shelves||0),0)-Math.ceil(+f.width.value/600));if(a.cabinets.some(c=>!['door','open'].includes(c.type)))f.drawers.value='';}
  else throw Error('Choose an F/S project or design JSON.');
