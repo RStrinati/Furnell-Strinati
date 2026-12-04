@@ -11,3 +11,15 @@ figcaption{color:#242522;bottom:18px;left:6%}.line-icon{font: bold 14px Arial,sa
 @media(max-width:960px){.logo{font-size:18px;gap:10px}.logo b{font-size:26px}nav{gap:14px}}
 @media(max-width:760px){.hero-image{height:auto;min-height:300px}.hero{grid-template-columns:1fr}figcaption{font-size:11px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+.foldaway{border-top:1px solid var(--line)}
+.foldaway-render{margin:0 0 36px}
+.foldaway img{display:block;width:100%;height:auto}
+.foldaway-render figcaption{position:static;margin-top:8px;color:var(--ink)}
+.foldaway-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;list-style:none;padding:0;margin:0}
+.foldaway-gallery a{display:block;background:#E8E5DD}
+.foldaway-gallery img{aspect-ratio:4/3;object-fit:contain}
+@media(max-width:650px){
+  .foldaway-gallery{grid-template-columns:1fr}
+  .foldaway-gallery img{aspect-ratio:auto}
+}
