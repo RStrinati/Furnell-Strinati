@@ -1,7 +1,7 @@
 <!doctype html><html lang="en-AU"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quick Quote | F/S Studio</title>
 <style>*{box-sizing:border-box}body{background:#f6f4ee;color:#242522;font:15px/1.45 Arial,sans-serif;margin:0 auto;padding:3vw;max-width:1240px}header,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #b9bab5;padding-bottom:18px}header b{font-size:21px;letter-spacing:-1px}a{color:inherit}h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.05em;font-weight:400;margin:20px 0}h2{font-size:17px;margin:0 0 14px}main{display:grid;grid-template-columns:1fr 1fr;gap:24px}section,aside{padding:20px;background:white;margin:0 0 14px}aside{align-self:start;position:sticky;top:10px;background:#242522;color:#f6f4ee}label{font-size:13px;display:block}input,select,textarea,button{font:inherit;border:1px solid #b9bab5;padding:10px;background:white;max-width:100%;width:100%;display:block;color:#242522}button{width:auto;cursor:pointer;border:none;background:#c5a47e;font-weight:bold}button:disabled{opacity:.45;cursor:default}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}small{display:block;margin:10px 0}output{font-size:30px;letter-spacing:-1px}input[type=checkbox]{display:inline;width:auto}#note{white-space:pre-line;color:#ead7bf}iframe{width:100%;height:480px;border:0;background:white}summary{cursor:pointer} @media(max-width:820px){main{display:block}aside{position:static}}@media print{body{display:none}}</style>
 <header><b>F/S　 Furnell Strinati</b><a href="./index.html">Back to Studio</a></header><h1>Enquiry to consultation</h1>
-<main><div><form id="project"><section><h2>01　Enquiry</h2>
+<main><div><form id="project"><section><h2>01　Enquiry</h2><label>Paste one Operations → Jobs row (A:G)<textarea id="jobPaste" rows="2" autocomplete="off" placeholder="Copy the seven cells from Job ID through Service"></textarea></label><button id="importJob" type="button">Start from enquiry</button><small id="jobMsg" role="status">This fills the client and job details locally. Check the suburb before sharing.</small>
 <label>Open a saved quote or Studio design (.json)<input id="load" type="file" accept=".json"></label><small>Or enter the Google Form details below. Keep client project files private.</small>
 <div class="grid">
 <label>Quote reference incl. revision<input name="ref" required maxlength="26" pattern="[A-Za-z0-9_\-]+" placeholder="FS-001-R1"></label><label>Prepared on<input name="date" type="date" required></label>
@@ -89,5 +89,23 @@ $('load').onchange=async e=>{try{let a=JSON.parse(await e.target.files[0].text()
  else throw Error('Choose an F/S project or design JSON.');
  render();if(!a.kind)alert('Review imported dimensions, drawers, extras and scope. This uses Quick Quote allowances, not a detailed material take-off.')}
  catch(err){alert(err.message)}e.target.value=''};
+function jobData(raw){
+ const lines=raw.trimEnd().split(/\r?\n/),c=lines[0].split('\t').map(v=>v.trim());
+ if(lines.length!==1||!/^K-\d+$/i.test(c[0])||c.length<6||!c[2]||!/^\S+@\S+\.\S+$/.test(c[3]))throw Error('Copy one Jobs row, columns A to G, with a client name and email.');
+ return {ref:c[0]+'-R1',client:c[2],email:c[3],suburb:c[5],product:/desk|office/i.test(c[6]||'')?'Custom workdesk':/media|entertainment/i.test(c[6]||'')?'Entertainment unit':''}
+}
+$('importJob').onclick=()=>{
+ try{const j=jobData($('jobPaste').value);
+ if((f.client.value||f.ref.value)&&!confirm('Start a fresh quote? Save your current project first if needed.'))return;
+ const founder=f.founder.value,reply=f.reply.value,booking=f.booking.value;
+ form.reset();f.founder.value=founder;f.reply.value=reply;f.booking.value=booking;
+ f.date.value=new Date().toLocaleDateString('sv-SE',{timeZone:'Australia/Melbourne'});
+ f.product.value=j.product||'Custom workdesk';defaults();
+ for(const k of ['client','ref','email','suburb'])f[k].value=j[k];
+ if(!j.product)f.width.value='';
+ $('jobMsg').textContent=(j.product?'Check dimensions and scope.':'Confirm product and enter width.')+' Check the address and revision. After agreeing a time, add '+j.ref.split('-R')[0]+' in Operations → Consultations and select Book.';
+ $('jobPaste').value='';render()
+ }catch(err){$('jobMsg').textContent=err.message}
+};
 f.date.value=new Date().toLocaleDateString('sv-SE',{timeZone:'Australia/Melbourne'});defaults();render();
 </script></html>
