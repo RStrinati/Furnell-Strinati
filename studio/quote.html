@@ -128,8 +128,14 @@ function jobData(raw){
 }
 $('importJob').onclick=()=>{
  try{const j=jobData($('jobPaste').value);
- if((f.client.value||f.ref.value)&&!confirm('Start a fresh quote? Save your current project first if needed.'))return;
+ if(!detailed&&(f.client.value||f.ref.value)&&!confirm('Start a fresh quote? Save your current project first if needed.'))return;
  const founder=f.founder.value,reply=f.reply.value,booking=f.booking.value;
+ if(detailed){
+ if(j.ref.split('-R')[0]!==detailed.ref.split('-R')[0])throw Error('The enquiry ID differs from the design reference. Update the design reference first.');
+ for(const k of ['client','email','suburb'])f[k].value=j[k];
+ $('jobMsg').textContent='Client details linked to the existing detailed design revision.';
+ $('jobPaste').value='';render();return;
+ }
  clearDetailed();form.reset();f.founder.value=founder;f.reply.value=reply;f.booking.value=booking;
  f.date.value=new Date().toLocaleDateString('sv-SE',{timeZone:'Australia/Melbourne'});
  f.product.value=j.product||'Custom workdesk';defaults();
