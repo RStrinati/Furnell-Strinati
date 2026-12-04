@@ -81,7 +81,23 @@ body{background:#F6F4EE;color:#242522;font-family:"Helvetica Neue",Helvetica,Ari
 <body><main>
 <div class="app-header"><div><a class="fsbrand" href="../index.html">F/S　 Furnell Strinati</a><h1>Design Studio</h1><p class="muted">Internal concept study &nbsp; / &nbsp; <a href="LICENSE.txt">CabinetDrafter 1.7.0 · Andy Seubert</a></p></div><button type="button" id="openHelp" class="help-button">Help</button></div>
 <section class="fsbar"><strong>FS 01 / Media unit</strong><output id="fsTotal"></output><a download href="FS-01.json">Download 2,400 mm template</a><small>Starter only · Four 600 mm bays · 450 mm box height · 400 mm depth · 18 mm board · 6 mm backs. Width excludes fillers and end panels. Confirm hardware, materials and site dimensions before cutting.</small></section>
-<datalist id="fsWidths"><option value="300"></option><option value="400"></option><option value="450"></option><option value="500"></option><option value="600"></option><option value="800"></option><option value="900"></option></datalist>
+<details id="fsCost" style="background:#fff;padding:18px;margin-bottom:20px;border:1px solid #B9BAB5">
+<summary style="cursor:pointer;font-weight:bold">F/S　/　Supplier costs · St Kilda　 <output id="fsPrice">Load a price CSV</output></summary>
+<p>Export the Prices tab from your supplier register as CSV. Prices stay in memory on this tab. Reload after changing rates. Use consistent AUD costs including any unrecoverable GST.</p>
+<input id="fsFile" type="file" accept=".csv,text/csv"> <button id="fsClear" type="button">Clear rates</button>
+<p id="fsMsg" role="status"></p>
+<div id="fsPane" hidden>
+<label>Supply method <select id="fsMode"><option value="sheet">Whole sheets + cutting + edging</option><option value="package">Supplier panel package including cutting and edging</option></select></label>
+<p>Map each stock group to your supplier product. Whole sheets use full replacement cost, including spare sheets. Check grain and finish before ordering.</p>
+<div id="fsMap"></div>
+<details id="fsEdges"><summary>Edge tape per part · select lengths A and B using the cut list</summary><p>All edges start at zero. For each part choose 0, 1 or 2 edges of each length.</p><div id="fsParts" style="max-height:260px;overflow:auto"></div></details>
+<p>Check hardware counts against your drawings. Defaults allow two hinges per door and one runner pair per drawer. Enter overrides as needed.</p>
+<div id="fsLines" style="overflow:auto"></div>
+<label>Job ID <input id="fsJob" placeholder="K-0001"></label>
+<p><button id="fsBuy" type="button">Export purchase schedule CSV</button> <button id="fsCopy" type="button">Prepare quote row</button></p>
+<textarea id="fsRow" readonly hidden style="width:100%;height:62px"></textarea>
+<small>Copy the selected row into Studio!A6 in a job copy. Review the hardware, edge selections, freight and labour. This subtotal excludes labour, tops, trims, AV accessories and margin.</small>
+</div></details><datalist id="fsWidths"><option value="300"></option><option value="400"></option><option value="450"></option><option value="500"></option><option value="600"></option><option value="800"></option><option value="900"></option></datalist>
 
 <nav id="sectionTabs" class="section-tabs" role="tablist" aria-label="CabinetDrafter sections"></nav>
 
@@ -2484,7 +2500,7 @@ CabinetDrafter.run
     buttons.forEach((button,index)=>{button.addEventListener('click',()=>showTab(button.id.slice(4)));button.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:(index+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;buttons[next].focus();buttons[next].click()})});
     showTab('shop');
   }
-  function updateAll(s=state()){document.getElementById('fsTotal').textContent=Math.round(s.cabinets.reduce((n,c)=>n+c.width*c.qty,0)*254)/10+' mm total box width';rows.querySelectorAll('input.width').forEach(el=>s.units==='mm'?el.setAttribute('list','fsWidths'):el.removeAttribute('list'));canonicalStateCache=deepCopy(s);rows.querySelectorAll('tr').forEach(renderPullControls);updatePullCutoutControls(s);updateRouterTemplateStatus(s);preview.value=generateRuby(s);updateAllRowBudgets(s);updateSummary(s);updateBomAndLayouts(s);renderPullTemplates(s);update3DPreview(s);scheduleProjectAutosave()}
+  function updateAll(s=state()){document.getElementById('fsTotal').textContent=Math.round(s.cabinets.reduce((n,c)=>n+c.width*c.qty,0)*254)/10+' mm total box width';rows.querySelectorAll('input.width').forEach(el=>s.units==='mm'?el.setAttribute('list','fsWidths'):el.removeAttribute('list'));canonicalStateCache=deepCopy(s);rows.querySelectorAll('tr').forEach(renderPullControls);updatePullCutoutControls(s);updateRouterTemplateStatus(s);preview.value=generateRuby(s);updateAllRowBudgets(s);updateSummary(s);updateBomAndLayouts(s);fsRender();renderPullTemplates(s);update3DPreview(s);scheduleProjectAutosave()}
   function changed(){setProjectDirty(true);rows.querySelectorAll('tr').forEach(renderDrawerJoineryControls);rows.querySelectorAll('tr').forEach(renderPullControls);const s=state();canonicalStateCache=deepCopy(s);localSave(s);updateAll(s)}
   function download(name,text,type='text/plain'){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500)}
   document.getElementById('addDrawer').onclick=()=>{makeRow({label:'New Drawer / Mixed Cabinet',type:'drawer',frontStyle:'frameless',width:24,qty:1,stackSpec:'D7, D7, D7',frontHeights:[],shelves:0});changed()};
@@ -2515,6 +2531,68 @@ const helpDialog=document.getElementById('helpDialog');
   document.getElementById('openHelp').onclick=()=>{if(helpDialog.showModal)helpDialog.showModal();else helpDialog.setAttribute('open','')};
   document.getElementById('closeHelp').onclick=()=>{if(helpDialog.close)helpDialog.close();else helpDialog.removeAttribute('open')};
   helpDialog.addEventListener('click',e=>{if(e.target===helpDialog){if(helpDialog.close)helpDialog.close();else helpDialog.removeAttribute('open')}});
+const fsEl=id=>document.getElementById('fs'+id);
+let fsRates=null,fsChoices={},fsOverrides={},fsList=[],fsCounts=[],fsSig='';
+function fsParse(raw){
+ const lines=[];let row=[],v='',q=false;
+ for(let i=0;i<raw.length;i++){const c=raw[i];if(c==='"'){if(q&&raw[i+1]==='"'){v+='"';i++}else q=!q}
+ else if(!q&&(c===','||c==='\n')){row.push(v.trim());v='';if(c==='\n'){lines.push(row);row=[]}}else v+=c}
+ if(q)throw Error('Unclosed CSV quote');row.push(v.trim());lines.push(row);
+ if(lines.shift().slice(0,5).join()!= 'Code,Product,Unit,CostAUD,Status')throw Error('Choose the Prices CSV with the original headings.');
+ const map=new Map();for(const [c,n,u,p,t,s,k,d,h,l,w,url,b] of lines){if(!c)continue;
+ if(!/^[A-Z][A-Z0-9_-]*$/.test(c)||map.has(c))throw Error('Invalid or duplicate product code: '+c);
+ let price=p&&/^[0-9]+(\.\d+)?$/.test(p)?Number(p):NaN;
+ map.set(c,{c,n,u,price,s,k,h:+h,l:+l,w:+w,ok:t==='VERIFIED'&&!!(s&&k&&d&&b&&b!=='Illustrative only')})}
+ return map
+}
+function fsBuild(x,r,mode,choices,over){
+ let list=[],counts=[0,0,0,0,0],edge=0;const mm=v=>Math.round(v*254)/10;
+ function add(code,qty,unit,reason,valid=true){const a=r.get(code),good=valid&&a&&a.u===unit&&Number.isFinite(a.price)&&Number.isFinite(qty)&&qty>=0;
+ list.push({code,qty,unit,reason,name:a?.n||'Choose product',supplier:a?.s||'',sku:a?.k||'',price:a?.price,amount:good?Math.round(a.price*qty*100)/100:null,status:!good?'CHECK':a.ok?'VERIFIED':'SAMPLE'})}
+ for(const c of x.s.cabinets)counts[0]+=c.qty;
+ for(const p of x.packed.instances){
+ if(/\bdoor$/i.test(p.name))counts[1]++;
+ if(/drawer (face|front)( \d+)?$/i.test(p.name)&&! /box/i.test(p.name))counts[2]++;
+ if(/adjustable shelf/i.test(p.name))counts[3]++;
+ edge+=(p.a*(choices[p.partId+'A']||0)+p.b*(choices[p.partId+'B']||0))*0.0254}
+ counts[4]=counts[1]+counts[2];
+ if(mode==='sheet'){
+ for(const m of x.summaries){let p=x.packed.instances.find(y=>y.material===m.material),code=choices[m.material],a=r.get(code);
+ add(code||'—',m.purchase,'sheet',m.material,!m.overs&&a?.h===mm(p.thickness)&&a.l===mm(x.s.sheetLength)&&a.w===mm(x.s.sheetWidth))}
+ add('EDGE',Math.ceil(edge*100)/100,'m','Tape + application');add('CUT',1,'job','Processing')}
+ else add('PANELS',1,'job','Complete panel package');
+ add('HINGE',over.HINGE??counts[1]*2,'each','Hinges + plates');add('RUNNER',over.RUNNER??counts[2],'pair','Runner pairs');add('DELIVERY',1,'job','St Kilda');
+ return {list,counts}
+}
+function fsRender(){
+ if(!fsRates)return;let x=window.__cabinetDrafterPacked;if(!x)return;
+ const mode=fsEl('Mode').value,parts=x.packed.instances;
+ const sig=JSON.stringify(parts.map(p=>[p.partId,p.a,p.b]));
+ if(sig!==fsSig){fsOverrides={};fsSig=sig}
+ fsEl('Row').hidden=true;
+ fsEl('Map').hidden=fsEl('Edges').hidden=mode!=='sheet';
+ fsEl('Map').innerHTML=x.summaries.map((m,i)=>{
+ let p=parts.find(y=>y.material===m.material),h=Math.round(p.thickness*254)/10;
+ let opts=[...fsRates.values()].filter(a=>a.u==='sheet'&&a.h===h);
+ return '<label>'+esc(m.material)+' · '+h+' mm <select data-stock="'+i+'"><option value="">Choose stock</option>'+opts.map(a=>'<option value="'+a.c+'" '+(fsChoices[m.material]===a.c?'selected':'')+'>'+esc(a.n)+' · '+a.c+'</option>').join('')+'</select></label>'}).join('');
+ let opts=(p,i,k)=>'<select aria-label="'+k+' edges '+esc(p.shortCode)+'" data-part="'+i+'" data-side="'+k+'">'+[0,1,2].map(j=>'<option '+(j===Number(fsChoices[p.partId+k]||0)?'selected':'')+'>'+j+'</option>').join('')+'</select>';
+ fsEl('Parts').innerHTML=parts.map((p,i)=>'<div>'+esc(p.shortCode+' · '+p.name)+'　A '+Math.round(p.a*25.4)+' mm '+opts(p,i,'A')+'　B '+Math.round(p.b*25.4)+' mm '+opts(p,i,'B')+'</div>').join('');
+ ({list:fsList,counts:fsCounts}=fsBuild(x,fsRates,mode,fsChoices,fsOverrides));
+ let bad=fsList.some(l=>l.amount===null)||designChecks(x.s).errors.length>0||!parts.length;
+ const money=n=>Number.isFinite(n)?'$'+n.toFixed(2):'—';
+ let total=fsList.reduce((n,l)=>n+l.amount,0),status=fsList.some(l=>l.status!=='VERIFIED')?'SAMPLE':'VERIFIED';
+ fsEl('Lines').innerHTML='<table><tr><th>Code</th><th>Product</th><th>Qty</th><th>Unit</th><th>Rate</th><th>AUD</th><th>Status</th></tr>'+fsList.map(l=>'<tr><td>'+esc(l.code)+'</td><td>'+esc(l.name)+'</td><td>'+(['HINGE','RUNNER'].includes(l.code)?'<input aria-label="'+l.code+'" type="number" min="0" style="width:80px" data-qty="'+l.code+'" value="'+l.qty+'">':l.qty)+'</td><td>'+l.unit+'</td><td>'+money(l.price)+'</td><td>'+money(l.amount)+'</td><td>'+l.status+'</td></tr>').join('')+'</table>';
+ fsEl('Price').textContent=bad?'Check inputs':money(total)+' · '+status;
+ fsEl('Msg').textContent=bad?'Check stock mapping, sheet size, oversize parts, design errors and missing rates.':'Review quantities before quoting. Hardware overrides reset after geometry edits.';
+ fsEl('Copy').disabled=fsEl('Buy').disabled=bad;
+ fsEl('Copy').onclick=()=>{let j=fsEl('Job').value.trim();if(!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(j)){fsEl('Msg').textContent='Enter a job ID using letters, digits, hyphens or underscores.';return}
+ let t=fsEl('Row');t.value=[j,total.toFixed(2),status,mode,...fsCounts.slice(0,4)].join('\t');t.hidden=false;t.select()};
+}
+fsEl('Job').oninput=()=>fsEl('Row').hidden=true;
+fsEl('Clear').onclick=()=>{fsRates=null;fsList=[];fsOverrides={};fsChoices={};fsEl('File').value='';fsEl('Pane').hidden=true;fsEl('Lines').innerHTML=fsEl('Map').innerHTML=fsEl('Row').value=fsEl('Msg').textContent='';fsEl('Price').textContent='Load a price CSV';fsEl('Copy').onclick=null};
+fsEl('File').onchange=async e=>{let f=e.target.files[0];if(!f)return;fsEl('Clear').click();try{fsRates=fsParse(await f.text());fsEl('Pane').hidden=false;fsRender()}catch(err){fsEl('Msg').textContent=err.message}};
+fsEl('Pane').addEventListener('change',e=>{let t=e.target,d=t.dataset,x=window.__cabinetDrafterPacked;if(d.stock!==undefined)fsChoices[x.summaries[d.stock].material]=t.value;else if(d.part!==undefined)fsChoices[x.packed.instances[d.part].partId+d.side]=+t.value;else if(d.qty)fsOverrides[d.qty]=t.value&&Number.isInteger(+t.value)?+t.value:NaN;else if(t!==fsEl('Mode'))return;fsRender()});
+fsEl('Buy').onclick=()=>{let safe=v=>csvCell(/^[=+@-]/.test(String(v))?"'"+v:v);download('FS-purchase.csv',[['Supplier','SKU','Code','Product','Qty','Unit','Rate AUD','Amount AUD','Status','Use'],...fsList.filter(l=>l.qty>0).map(l=>[l.supplier,l.sku,l.code,l.name,l.qty,l.unit,l.price,l.amount,l.status,l.reason])].map(row=>row.map(safe).join(',')).join('\n'),'text/csv')};
   let initial=deepCopy(defaults);try{let saved=localStorage.getItem(STORAGE_KEY),fromOld=false;if(!saved){for(const k of OLD_KEYS){saved=localStorage.getItem(k);if(saved){fromOld=true;break}}}if(saved){const prior=JSON.parse(saved);if(fromOld){prior.mixedPanelMaterial=prior.mixedPanelMaterial||'cherry';prior.openBackMaterial=prior.openBackMaterial||'cherry';if(Array.isArray(prior.cabinets))prior.cabinets=prior.cabinets.map(c=>({...c,frontStyle:c.frontStyle||'frameless'}))}initial={...initial,...prior}}}catch(_){}initSectionTabs();applyState(initial);initProjectFile();
 })();
 </script></body></html>
