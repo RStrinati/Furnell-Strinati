@@ -16,7 +16,7 @@
 <label>Google Calendar booking link · from Settings B15<input name="booking" type="url" pattern="https://.+" placeholder="https://…"></label>
 <small>Load the latest Studio Rates CSV to fill this link. Without a link, the email requests two suitable times for a 20-minute call. No appointment is booked automatically.</small></section></form></div>
 <aside><h2>04　Internal estimate</h2><label>Load Studio Rates CSV from the quote calculator<input type="file" id="rates" accept=".csv"></label><small>Use the Studio Rates tab, not the supplier Prices tab. Rates stay in memory until you close or refresh.</small>
-<output id="amount"></output><p id="note" role="status"></p>
+<p id="designSource" role="status"></p><button type="button" id="detachDesign" hidden>Remove detailed design / return to allowance estimate</button><output id="amount"></output><p id="note" role="status"></p>
 <label><input id="review" type="checkbox"> I checked the scope, rates, GST basis and recipient.</label>
 <nav><button id="save">Save project</button><button id="pdf">Preview PDF</button><button id="email">Email draft + PDF</button></nav>
 <small>Review the downloaded .eml in a compatible mail app and send it yourself. Record the issued revision in Operations. This is a budget estimate only.</small>
@@ -62,8 +62,35 @@ function email(p,a,doc){
  return ['X-Unsent: 1','To: '+p.email,'Reply-To: '+p.reply,'Subject: Furnell Strinati | '+p.ref+' | Estimate and design consultation','MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="FSquote"','','--FSquote','Content-Type: text/plain; charset=utf-8','Content-Transfer-Encoding: 8bit','',body,'--FSquote','Content-Type: application/pdf','Content-Disposition: attachment; filename="'+p.ref+'.pdf"','Content-Transfer-Encoding: base64','',btoa(doc).match(/.{1,76}/g).join('\r\n'),'--FSquote--',''].join('\r\n')
 }
 const $=id=>document.getElementById(id),form=$('project'),f=form.elements;
-let rates=null,previewURL=null;
+let rates=null,previewURL=null,detailed=null;
+const HANDOFF="fs02.quote.handoff.v1";
+const lockedFields=["product","ref","width","height","depth","drawers","shelves","extra","shop","site","pack"];
 const data=()=>Object.fromEntries(new FormData(form));
+function applyDetailed(a){
+ if(a?.schema!==1||a.product!=='FS02'||a.status!=='RFQ_ONLY'||a.taxBasis!=='no-gst-added'||a.estimate?.sample!==false||!Array.isArray(a.components)||!a.components.length||!a.estimate.items?.length||!/^[-_a-z0-9]{1,26}$/i.test(a.ref))throw Error('Invalid detailed design snapshot.');
+ const p=a.p,c=a.estimate;
+ if(!p||!['left','centre','right','height','wing','drawers','shelves','risk','margin'].every(k=>Number.isFinite(p[k]))||!c.items.every(i=>Number.isFinite(i.amount)&&i.amount>=0)||p.margin<0||p.margin>=100||p.risk<0)throw Error('Invalid detailed design costs.');
+ const base=c.items.reduce((n,i)=>n+i.amount,0),loaded=base*(1+p.risk/100),price=loaded/(1-p.margin/100);
+ if(![c.base,c.loaded,c.price].every(Number.isFinite)||Math.abs(base-c.base)>.01||Math.abs(loaded-c.loaded)>.01||Math.abs(price-c.price)>.01||price<=0)throw Error('Detailed cost totals do not reconcile.');
+ detailed=a;
+ f.product.value='Custom workdesk';defaults();
+ f.ref.value=a.ref;f.width.value=p.left+p.centre+p.right;f.height.value=p.height;f.depth.value=p.wing;f.drawers.value=p.drawers;f.shelves.value=Math.max(0,p.shelves-3);
+ for(const k of lockedFields){if(k==='product'){f[k].style.pointerEvents='none';f[k].setAttribute('aria-disabled','true');f[k].tabIndex=-1}else f[k].readOnly=true}
+ $('designSource').textContent='FS02 detailed design '+a.ref+' · '+a.components.length+' panels · '+a.mode+' · locked costing snapshot. Return to the design to revise dimensions or costs.';
+ $('detachDesign').hidden=false;
+}
+function clearDetailed(){
+ detailed=null;for(const k of lockedFields){f[k].readOnly=false;f[k].style.pointerEvents='';f[k].removeAttribute('aria-disabled');if(k==='product')f[k].tabIndex=0}
+ $('designSource').textContent='';$('detachDesign').hidden=true;
+}
+$('detachDesign').onclick=()=>{if(confirm('Remove the detailed design and use Quick Quote allowances instead?')){clearDetailed();render()}};
+function detailedPrice(p,r){
+ if(r.gst!==0)throw Error('Detailed design snapshot assumes no GST added. Review business tax settings.');
+ const d=detailed.p;
+ if(p.ref!==detailed.ref||p.product!=='Custom workdesk'||+p.width!==d.left+d.centre+d.right||+p.height!==d.height||+p.depth!==d.wing||+p.drawers!==d.drawers||+p.shelves!==Math.max(0,d.shelves-3)||+p.extra||+p.shop||+p.site||+p.pack)throw Error('Design inputs differ from the detailed snapshot. Return to Foldaway Office.');
+ const c=detailed.estimate,total=c.price;
+ return {cost:c.loaded,target:total,range:'AUD '+(Math.floor(total*.9/50)*50).toLocaleString('en-AU')+' - '+(Math.ceil(total*1.1/50)*50).toLocaleString('en-AU'),tax:'no GST added'};
+}
 function defaults(){
  let desk=f.product.value==='Custom workdesk';
  f.width.value=desk?2200:2400;f.height.value=desk?1150:525;f.depth.value=400;f.drawers.value=desk?3:0;
@@ -76,7 +103,7 @@ function render(reset=true){
  $('preview').replaceChildren();if(previewURL)URL.revokeObjectURL(previewURL);
  $('amount').textContent='';$('email').disabled=$('pdf').disabled=true;
  if(!rates){$('note').textContent='Load your private rate card to calculate the project.';return}
- try{let p=data();if(["width","height","depth","drawers","shelves","extra","shop","site","pack"].some(k=>!f[k].checkValidity()))throw Error("Check project dimensions, quantities and allowances.");let a=price(p,rates),ok=rates.approved===1&&rates.identity===1&&$('review').checked;
+ try{let p=data();if(["width","height","depth","drawers","shelves","extra","shop","site","pack"].some(k=>!f[k].checkValidity()))throw Error("Check project dimensions, quantities and allowances.");let a=detailed?detailedPrice(p,rates):price(p,rates),ok=rates.approved===1&&rates.identity===1&&$('review').checked;
  $('amount').textContent=a.range+' '+a.tax;
  $('note').textContent='Internal cost incl. contingency $'+a.cost.toFixed(2)+' · Target before GST $'+a.target.toFixed(2)+'\n'+(ok?'Review the client PDF before sending.':'Draft only. Confirm rates and business details in Settings B9 and B13, reload CSV and tick review.');
  $('pdf').disabled=false;$('email').disabled=!ok;
@@ -84,11 +111,11 @@ function render(reset=true){
  $('email').onclick=()=>{if(ok&&form.reportValidity())download(p.ref+'.eml',email(p,a,pdf(p,a,false)),'message/rfc822')};
  }catch(e){$('note').textContent=e.message}
 }
-form.onsubmit=e=>e.preventDefault();form.oninput=()=>render();f.product.onchange=()=>{defaults();render()};$('review').onchange=()=>render(false);
+form.onsubmit=e=>e.preventDefault();form.oninput=()=>render();f.product.onchange=()=>{if(detailed){f.product.value='Custom workdesk';render();return}defaults();render()};$('review').onchange=()=>render(false);
 $('rates').onchange=async e=>{rates=null;render();try{const raw=await e.target.files[0].text();const link=calendarLink(raw);rates=parse(raw);rates.booking=link;if(raw.includes('FS_BOOKING='))f.booking.value=link;render()}catch(err){$('note').textContent=err.message}e.target.value=''};
-$('save').onclick=()=>download((f.ref.value||'FS')+'-private.json',JSON.stringify({kind:'FS-quote',values:data()},null,2),'application/json');
+$('save').onclick=()=>download((f.ref.value||'FS')+'-private.json',JSON.stringify({kind:'FS-quote',values:data(),detailed},null,2),'application/json');
 $('load').onchange=async e=>{try{let a=JSON.parse(await e.target.files[0].text());
- if(a.kind==='FS-quote'){for(let k of Object.keys(data()))f[k].value=a.values[k]??'';if(!f.booking.value&&rates?.booking)f.booking.value=rates.booking}
+ clearDetailed();if(a.kind==='FS-quote'){if(a.detailed)applyDetailed(a.detailed);for(let k of Object.keys(data()))f[k].value=a.values[k]??'';if(!f.booking.value&&rates?.booking)f.booking.value=rates.booking}
  else if(a.product==='FS02'&&a.p){let t=a.p;f.product.value='Custom workdesk';defaults();f.width.value=+t.left+(+t.centre)+(+t.right);f.height.value=t.height;f.depth.value=t.wing;f.drawers.value=t.drawers;f.shelves.value=Math.max(0,t.shelves-3);f.ref.value=a.ref||''}
  else if(Array.isArray(a.cabinets)){f.product.value='Entertainment unit';defaults();f.width.value=Math.round(a.cabinets.reduce((n,c)=>n+c.qty*c.width*25.4,0));f.height.value=Math.round((a.cabHeight+(a.kickHeight||0))*25.4);f.depth.value=Math.round(a.cabDepth*25.4);f.shelves.value=Math.max(0,a.cabinets.reduce((n,c)=>n+c.qty*(c.shelves||0),0)-Math.ceil(+f.width.value/600));if(a.cabinets.some(c=>!['door','open'].includes(c.type)))f.drawers.value='';}
  else throw Error('Choose an F/S project or design JSON.');
@@ -103,7 +130,7 @@ $('importJob').onclick=()=>{
  try{const j=jobData($('jobPaste').value);
  if((f.client.value||f.ref.value)&&!confirm('Start a fresh quote? Save your current project first if needed.'))return;
  const founder=f.founder.value,reply=f.reply.value,booking=f.booking.value;
- form.reset();f.founder.value=founder;f.reply.value=reply;f.booking.value=booking;
+ clearDetailed();form.reset();f.founder.value=founder;f.reply.value=reply;f.booking.value=booking;
  f.date.value=new Date().toLocaleDateString('sv-SE',{timeZone:'Australia/Melbourne'});
  f.product.value=j.product||'Custom workdesk';defaults();
  for(const k of ['client','ref','email','suburb'])f[k].value=j[k];
@@ -112,5 +139,10 @@ $('importJob').onclick=()=>{
  $('jobPaste').value='';render()
  }catch(err){$('jobMsg').textContent=err.message}
 };
-f.date.value=new Date().toLocaleDateString('sv-SE',{timeZone:'Australia/Melbourne'});defaults();render();
+f.date.value=new Date().toLocaleDateString('sv-SE',{timeZone:'Australia/Melbourne'});defaults();
+if(new URLSearchParams(location.search).get('design')==='FS02'){
+ try{const raw=sessionStorage.getItem(HANDOFF);if(!raw)throw Error('No design snapshot found. Return to Foldaway Office.');applyDetailed(JSON.parse(raw));sessionStorage.removeItem(HANDOFF);history.replaceState(null,'',location.pathname)}
+ catch(err){$('designSource').textContent=err.message}
+}
+render();
 </script></html>
