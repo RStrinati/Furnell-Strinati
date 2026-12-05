@@ -26,6 +26,11 @@ export function records(storage) {
   sql.exec(
     "CREATE TABLE IF NOT EXISTS share (token TEXT PRIMARY KEY, id TEXT NOT NULL, ref TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, test INTEGER NOT NULL DEFAULT 0, revoked TEXT, response TEXT)",
   );
+  // Larger uploads (3D models, drawing PDFs): base64 in parts under 2 MB, by SHA-256 of the whole file.
+  sql.exec("CREATE TABLE IF NOT EXISTS blob (hash TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, parts INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL)");
+  sql.exec("CREATE TABLE IF NOT EXISTS blob_part (hash TEXT NOT NULL, n INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (hash, n))");
+  // Estimate templates saved by the founders (sections and lines only).
+  sql.exec("CREATE TABLE IF NOT EXISTS template (name TEXT PRIMARY KEY, body TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL)");
   const text = (v) => (v == null || v === "" ? null : String(v));
   const shareRow = (r) => r && { ...r, response: r.response ? JSON.parse(r.response) : null };
   const asRow = (p) => p && [p.id, p.version, p.brief ?? "", p.design ?? "", p.updated ?? "", p.flow ?? ""];
@@ -125,6 +130,44 @@ export function records(storage) {
     shares: (id) => rows("SELECT * FROM share WHERE id = ? ORDER BY at", id).map(shareRow),
     respond(token, response) {
       sql.exec("UPDATE share SET response = ? WHERE token = ? AND response IS NULL", JSON.stringify(response), token);
+    },
+    blob: (hash) => rows("SELECT * FROM blob WHERE hash = ?", hash)[0] || null,
+    // Store one part. Returns the parts still missing.
+    putPart(hash, info, n, body) {
+      check(body.length <= 1_900_000, "Upload part too large", 413);
+      sql.exec(
+        "INSERT OR IGNORE INTO blob (hash, name, type, size, parts, at) VALUES (?, ?, ?, ?, ?, ?)",
+        hash, info.name, info.type, info.size, info.parts, new Date().toISOString(),
+      );
+      const b = rows("SELECT * FROM blob WHERE hash = ?", hash)[0];
+      check(b.size === info.size && b.parts === info.parts && b.type === info.type, "Upload does not match the file started", 409);
+      sql.exec("INSERT OR REPLACE INTO blob_part (hash, n, body) VALUES (?, ?, ?)", hash, n, body);
+      const have = new Set(rows("SELECT n FROM blob_part WHERE hash = ?", hash).map((r) => r.n));
+      return [...Array(b.parts).keys()].filter((i) => !have.has(i));
+    },
+    blobParts: (hash) => rows("SELECT body FROM blob_part WHERE hash = ? ORDER BY n", hash).map((r) => r.body),
+    blobDone(hash) {
+      sql.exec("UPDATE blob SET done = 1 WHERE hash = ?", hash);
+    },
+    dropBlob(hash) {
+      sql.exec("DELETE FROM blob_part WHERE hash = ?", hash);
+      sql.exec("DELETE FROM blob WHERE hash = ?", hash);
+    },
+    templates: () => rows("SELECT name, body, at, by FROM template ORDER BY name").map((t) => ({ ...JSON.parse(t.body), name: t.name, at: t.at, by: t.by })),
+    putTemplate(name, sections, by) {
+      const body = JSON.stringify({ sections });
+      sized(body);
+      check(rows("SELECT count(*) AS n FROM template WHERE name != ?", name)[0].n < 50, "Up to 50 templates. Delete one first.", 409);
+      sql.exec(
+        "INSERT INTO template (name, body, at, by) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET body = excluded.body, at = excluded.at, by = excluded.by",
+        name,
+        body,
+        new Date().toISOString(),
+        by,
+      );
+    },
+    dropTemplate(name) {
+      sql.exec("DELETE FROM template WHERE name = ?", name);
     },
     mirrored(id, refs) {
       sql.exec("UPDATE project SET mirrored = 1, stage = NULL WHERE id = ?", id);

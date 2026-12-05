@@ -4,6 +4,7 @@ import { check } from "./auth.mjs";
 import { records } from "./records.mjs";
 import { readFlow } from "./flow.mjs";
 import { pdf } from "./quote.mjs";
+import { read } from "./blobs.mjs";
 // The client's view of one quotation, reached by an unguessable link that a
 // founder turns on in Studio. It shows that quotation only: a drawing of the
 // quoted design (or the picture attached to a custom estimate), the price,
@@ -79,11 +80,16 @@ function view(token, q) {
     custom = b.product === "CUSTOM",
     est = custom && snap.design?.kind === "estimate" ? snap.design.cost : null,
     deposit = Number.isFinite(+snap.rates?.deposit) && snap.rates.deposit !== "" ? +snap.rates.deposit : 0.5;
+  // Custom work: the SketchUp model in 3D when there is one, with the attached image as the fallback.
+  const still = snap.design?.image ? '<figure><img src="/q/' + token + '/image" alt="' + esc(snap.design.image.name) + '"></figure>' : "";
   const picture = fs02
     ? drawing(snap)
-    : snap.design?.image
-      ? '<figure><img src="/q/' + token + '/image" alt="' + esc(snap.design.image.name) + '"></figure>'
-      : "";
+    : snap.design?.model3d
+      ? '<div id="m3d" style="height:min(70vh,480px);background:#f3f1ec"></div><p class=muted>Drag to turn the model, scroll or pinch to zoom.</p>' +
+        '<noscript>' + still + "</noscript>" +
+        '<script type="module">import{showModel}from"/q/v/model3d.js";const h=document.getElementById("m3d");' +
+        "showModel(h,location.pathname+'/model').catch(()=>{h.outerHTML=" + JSON.stringify(still || "<p class=muted>The 3D view could not be shown on this device.</p>").replace(/</g, "\\u003c") + "})</script>"
+      : still;
   const scope = fs02
     ? [
         ["Overall width", (snap.design.p.left + snap.design.p.centre + snap.design.p.right) + " mm"],
@@ -143,7 +149,9 @@ function view(token, q) {
       (s.test ? '<p class="flag">Test quotation. Not an offer.</p>' : !q.issued ? '<p class="flag">Draft for discussion. Not yet an offer.</p>' : "") +
         "<h1>" + esc(fs02 ? "F/S 02 Folding workstation" : custom ? "Custom joinery" : "Joinery") + "</h1>" +
         "<p class=muted>Quotation " + esc(snap.ref) + " for " + esc(snap.client) + " · " + esc(snap.date) + " · valid until " + esc(valid) +
-        ' · <a href="/q/' + token + '/pdf">PDF</a></p>' +
+        ' · <a href="/q/' + token + '/pdf">PDF</a>' +
+        (snap.design?.drawings ? ' · <a href="/q/' + token + '/drawings">Drawings</a>' : "") +
+        "</p>" +
         status +
         (picture ? "<section>" + picture + (fs02 ? "<p class=muted>Drawn from the quoted design. Final details are confirmed on site.</p>" : "") + "</section>" : "") +
         "<section><h2>What's included</h2>" + rows(scope) + "</section>" +
@@ -172,6 +180,17 @@ export async function client(store, path, method, body) {
     if (!m) return new Response("Not found", { status: 404 });
     return new Response(Uint8Array.from(atob(m[3]), (c) => c.charCodeAt(0)), {
       headers: { "Content-Type": m[1], "Cache-Control": "private, max-age=3600" },
+    });
+  }
+  if (method === "GET" && (part === "model" || part === "drawings")) {
+    const f = snap.design?.[part === "model" ? "model3d" : "drawings"],
+      body = f && read(db, f.hash);
+    if (!body) return new Response("Not found", { status: 404 });
+    return new Response(body, {
+      headers: {
+        "Content-Type": part === "model" ? "model/gltf-binary" : "application/pdf",
+        ...(part === "drawings" ? { "Content-Disposition": 'inline; filename="' + snap.ref + '-drawings.pdf"' } : {}),
+      },
     });
   }
   if (method === "POST" && part === "accept") {

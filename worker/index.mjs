@@ -70,7 +70,11 @@ export default {
       p = u.pathname;
     // Client quotation links are the only routes outside Cloudflare Access:
     // an unguessable token per quotation, turned on and off in Studio.
-    if (u.origin === origin && /^\/q\/[0-9a-f]{64}(\/(pdf|image|accept))?$/.test(p)) {
+    // The client page's 3D viewer and three.js, the only static files outside Access.
+    const asset = /^\/q\/v\/(model3d\.js|vendor\/(three\.core|three\.module|OrbitControls)\.js)$/.exec(p);
+    if (u.origin === origin && asset)
+      return r.method === "GET" ? secure(await e.ASSETS.fetch(origin + "/" + asset[1])) : secure(new Response("Denied", { status: 403 }));
+    if (u.origin === origin && /^\/q\/[0-9a-f]{64}(\/(pdf|image|accept|model|drawings))?$/.test(p)) {
       const post = p.endsWith("/accept");
       if (
         post
@@ -96,7 +100,7 @@ export default {
       );
     if (p.startsWith("/api/") || p.startsWith("/auth/")) {
       const read =
-        /^\/(auth\/google(\/callback)?|api\/(jobs|project\/K-\d+|(pdf|estimate|cnc|parts|guide|saw|order)\/K-\d+\/K-\d+-R\d+|invoice\/K-\d+\/K-\d+-I\d+|variation\/K-\d+\/K-\d+-V\d+))$/.test(
+        /^\/(auth\/google(\/callback)?|api\/(jobs|project\/K-\d+|(pdf|estimate|cnc|parts|guide|saw|order)\/K-\d+\/K-\d+-R\d+|invoice\/K-\d+\/K-\d+-I\d+|variation\/K-\d+\/K-\d+-V\d+|file\/K-\d+\/[0-9a-f]{64}))$/.test(
           p,
         );
       if (
@@ -109,7 +113,7 @@ export default {
       )
         return secure(new Response("Denied", { status: 403 }));
       // Designs may carry an imported DXF (stored up to 1.9 MB).
-      const cap = /^\/api\/design\/K-\d+$/.test(p) ? 2_500_000 : 60000;
+      const cap = /^\/api\/(design|upload)\/K-\d+$/.test(p) ? 2_500_000 : 60000;
       if (!read && (await r.clone().arrayBuffer()).byteLength > cap)
         return secure(new Response("Too large", { status: 413 }));
       return secure(await send(e, r, user));
@@ -141,6 +145,8 @@ export default {
         "/call.css",
         "/rules.js",
         "/view3d.js",
+        "/model3d.js",
+        "/fs_studio_export.rbz",
         "/vendor/three.core.js",
         "/vendor/three.module.js",
         "/vendor/OrbitControls.js",

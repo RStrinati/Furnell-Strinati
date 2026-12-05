@@ -125,6 +125,15 @@ export function cleanLines(lines, { negative = false } = {}) {
     return { type: "item", code: l.code, qty: l.qty, ...(optional ? { optional } : {}) };
   });
 }
+export function cleanSections(list) {
+  check(Array.isArray(list) && list.length <= 20, "Up to 20 sections");
+  const sections = list.map((s) => {
+    check(s && typeof s.name === "string" && s.name.trim() && s.name.length <= 80, "Name each section (up to 80 characters)");
+    return { name: s.name.trim(), lines: cleanLines(s.lines) };
+  });
+  check(new Set(sections.map((s) => s.name)).size === sections.length, "Give each section a different name");
+  return sections;
+}
 // Custom job (product CUSTOM): an estimate of sections and lines, with an
 // optional imported cut list and DXF. Designs saved as a plain import are
 // converted to sections first, at the same price. Always re-priced here.
@@ -162,16 +171,17 @@ export function importStudy(b, d0, stock) {
         Number.isInteger(d.image.size)),
     "Check the design image",
   );
+  const file = (f, what) => {
+    check(f == null || (/^[0-9a-f]{64}$/.test(f.hash) && typeof f.name === "string" && f.name.length <= 200 && Number.isInteger(f.size)), "Check the " + what);
+    return f ? { hash: f.hash, name: f.name, size: f.size } : null;
+  };
+  const model3d = file(d.model3d, "3D model"),
+    drawings = file(d.drawings, "drawings");
   check(c && typeof c === "object", "Invalid design");
   for (const k of ["sheetL", "sheetW", "kerf", "trim", "risk", "margin"])
     check(inRange(c[k], range(k)), "Check " + fields.find((f) => f[0] === k)[1]);
   const p = Object.fromEntries(["sheetL", "sheetW", "kerf", "trim", "risk", "margin"].map((k) => [k, c[k]]));
-  check(Array.isArray(d.sections) && d.sections.length <= 20, "Up to 20 sections");
-  const sections = d.sections.map((s) => {
-    check(s && typeof s.name === "string" && s.name.trim() && s.name.length <= 80, "Name each section (up to 80 characters)");
-    return { name: s.name.trim(), lines: cleanLines(s.lines) };
-  });
-  check(new Set(sections.map((s) => s.name)).size === sections.length, "Give each section a different name");
+  const sections = cleanSections(d.sections);
   check(!d.dxf || rows.length, "Import the cut list that goes with the DXF");
   const clean = rows.map((r) => ({ name: r.name, qty: r.qty, a: r.a, d: r.d, t: r.t, material: r.material || "" }));
   let m = null, a;
@@ -189,6 +199,8 @@ export function importStudy(b, d0, stock) {
     dxf: d.dxf ? { hash: d.dxf.hash, name: d.dxf.name, size: d.dxf.size } : null,
     // Only present when attached, so earlier quotations compare unchanged.
     ...(d.image ? { image: { hash: d.image.hash, name: d.image.name, type: d.image.type, size: d.image.size } } : {}),
+    ...(model3d ? { model3d } : {}),
+    ...(drawings ? { drawings } : {}),
     p,
     sections,
     panels: m ? m.parts.length : 0,

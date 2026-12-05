@@ -26,7 +26,7 @@ const same = (a, b, eq) => !!a && !!b && eq(a, b);
 // What must not change after a quotation: the F/S 02 layout, or a custom
 // estimate's sections, cut list, DXF and allowances.
 const core = (d) =>
-  d?.kind === "estimate" ? { p: d.p, sections: d.sections, rows: d.rows, dxf: d.dxf, image: d.image } : (d?.p ?? d);
+  d?.kind === "estimate" ? { p: d.p, sections: d.sections, rows: d.rows, dxf: d.dxf, image: d.image, model3d: d.model3d, drawings: d.drawings } : (d?.p ?? d);
 // c: { test, brief, design, history: [{ref,status}], snapshot(ref), equal(a,b) }
 export function nextStep(f, c) {
   const i = STEPS.findIndex(([k]) => !f.steps[k]);

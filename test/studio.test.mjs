@@ -1161,6 +1161,160 @@ test("timber lines: cuts packed into stock lengths, saw list and supplier order"
   await assert.rejects(go("order/" + id + "/" + id + "-R1"), /custom estimates/);
 });
 
+test("estimate templates: starters, saved templates for every job, missing price-list codes listed", async () => {
+  const { STARTERS, applyTemplate, estimateDefaults, fsParse } = await import("../dist/engines.mjs");
+  const rates = fsParse(csvRows(stock));
+  const kitchen = STARTERS.find((t) => /IKEA/.test(t.name)),
+    r = applyTemplate(estimateDefaults(), kitchen, rates);
+  assert.ok(r.missing.includes("KIT_BASE"), "flat-pack rates are listed until added to Prices");
+  assert.ok(r.estimate.sections.flatMap((s) => s.lines).every((l) => l.type === "allowance" || rates.has(l.code)));
+  for (const t of STARTERS.filter((t) => t !== kitchen)) assert.deepEqual(applyTemplate(estimateDefaults(), t, rates).missing, ["LIGHT"].filter((c) => !rates.has(c) && /Entertainment/.test(t.name)));
+  const { sheets, go } = fixture();
+  let y = await go("project/" + id);
+  assert.deepEqual(y.templates, []);
+  const wall = STARTERS.find((t) => /Entertainment/.test(t.name));
+  await go("template/" + id, { version: y.version, name: "Batten wall · 3 m", sections: wall.sections });
+  await assert.rejects(go("template/" + id, { version: y.version, name: "", sections: wall.sections }), /Name the template/);
+  await assert.rejects(go("template/" + id, { version: y.version, name: "Bad", sections: [{ name: "X", lines: [{ type: "item", code: "x y", qty: 1 }] }] }), /price-list item/);
+  // Shared by every job.
+  sheets.Jobs.push(["K-0009", "", "Other", "", "", "", "", "Consultation"]);
+  y = await go("project/K-0009");
+  assert.equal(y.templates[0].name, "Batten wall · 3 m");
+  assert.equal(y.templates[0].sections[2].lines[2].optional, true);
+  await go("untemplate/K-0009", { version: y.version, name: "Batten wall · 3 m" });
+  assert.deepEqual((await go("project/K-0009")).templates, []);
+});
+
+test("SketchUp export: parts by material code become CNC parts, timber cuts and hardware", async () => {
+  const { readBundle, fromDesign, fsParse } = await import("../dist/engines.mjs");
+  const rates = fsParse(csvRows(stock));
+  const b = readBundle(JSON.stringify({
+    format: "fs-studio/1",
+    source: "Entertainment wall.skp",
+    parts: [
+      { name: "Carcass side", qty: 2, a: 2100, d: 450, t: 18, material: "PLY18" },
+      { name: "Batten", qty: 12, a: 2400, d: 42, t: 19, material: "pine4219" },
+      { name: "Batten", qty: 2, a: 2400, d: 42, t: 19, material: "PINE 4219" },
+      { name: "Shelf", qty: 3, a: 900, d: 300, t: 18, material: "" },
+    ],
+    hardware: [{ code: "RUNNER", name: "HW RUNNER 500", qty: 4 }, { code: "HINGE", name: "HW HINGE", qty: 6 }],
+  }));
+  assert.equal(b.source, "Entertainment wall.skp");
+  const r = fromDesign(b.rows, b.hardware, rates);
+  assert.deepEqual(r.rows.map((x) => x.name), ["Carcass side", "Shelf"], "sheet parts and unnamed materials go to CNC");
+  assert.deepEqual(r.lines, [
+    { type: "timber", code: "PINE4219", cuts: [{ name: "Batten", len: 2400, qty: 14 }] },
+    { type: "item", code: "RUNNER", qty: 4 },
+  ]);
+  assert.deepEqual(r.missing, ["HINGE"]);
+  assert.throws(() => readBundle('{"parts":[]}'), /fs-studio\/1/);
+  assert.throws(() => readBundle(JSON.stringify({ format: "fs-studio/1", parts: [{ name: "X", qty: 1, a: 0, d: 1, t: 1 }] })), /length/);
+  // The SketchUp extension ships in the build.
+  const rbz = readFileSync("dist/fs_studio_export.rbz");
+  assert.equal(rbz.readUInt32LE(0), 0x04034b50);
+  assert.match(rbz.toString("latin1"), /fs_studio_export\/main\.rb[\s\S]*fs-studio\/1/);
+});
+
+// A minimal GLB: one triangle, padded to the given size with an unused buffer.
+function glb(pad = 0) {
+  const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+    bin = Buffer.alloc(36 + pad);
+  Buffer.from(pos.buffer).copy(bin);
+  const json = {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, translation: [0, 0.5, 0] }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.8, 0.6, 0.4, 1] } }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
+    buffers: [{ byteLength: bin.length }],
+  };
+  let j = Buffer.from(JSON.stringify(json));
+  j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)]);
+  const b = Buffer.concat([bin, Buffer.alloc((4 - (bin.length % 4)) % 4)]);
+  const head = Buffer.alloc(12),
+    jh = Buffer.alloc(8),
+    bh = Buffer.alloc(8);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + 8 + j.length + 8 + b.length, 8);
+  jh.writeUInt32LE(j.length, 0);
+  jh.writeUInt32LE(0x4e4f534a, 4);
+  bh.writeUInt32LE(b.length, 0);
+  bh.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([head, jh, j, bh, b]);
+}
+
+test("3D model and drawings: uploaded in parts, checked, on the design, the client page and in Studio", async () => {
+  const { createHash } = await import("node:crypto");
+  const { parseGLB } = await import("../dist/model3d.js");
+  const { client } = await import("../worker/client.mjs");
+  const { PART } = await import("../worker/blobs.mjs");
+  // The reader builds the scene SketchUp exported.
+  const small = glb(),
+    root = await parseGLB(small.buffer.slice(small.byteOffset, small.byteOffset + small.length));
+  const mesh = root.children[0].children[0];
+  assert.equal(root.children[0].position.y, 0.5);
+  assert.equal(mesh.geometry.getAttribute("position").count, 3);
+  assert.ok(mesh.material.color.r > mesh.material.color.b);
+  await assert.rejects(parseGLB(new ArrayBuffer(24)), /Not a GLB/);
+  const { sheets, store, go } = fixture();
+  const b = { ...brief, product: "CUSTOM", width: 3000, height: 2400, depth: 450, desktop: 0, drawers: 0, shelves: 0, trays: 0, led: false, verified: true };
+  await go("brief/" + id, { version: 0, brief: b });
+  let y = await go("project/" + id);
+  // A model of two parts, sent last part first.
+  const file = glb(PART + 1000),
+    hash = createHash("sha256").update(file).digest("hex"),
+    part = (n) => file.subarray(n * PART, (n + 1) * PART).toString("base64"),
+    send = (n, extra = {}) => go("upload/" + id, { version: y.version, hash, name: "wall<1>.glb", type: "model/gltf-binary", size: file.length, n, data: part(n), ...extra });
+  await assert.rejects(send(0, { type: "image/png" }), /GLB 3D model or a PDF/);
+  await assert.rejects(send(0, { data: part(1) }), /wrong size|not a/);
+  assert.deepEqual(await send(1), { done: false, missing: [0] });
+  assert.deepEqual(await send(0), { done: true, missing: [] });
+  // A PDF whose bytes do not match its hash is refused and forgotten.
+  const pdfBytes = Buffer.from("%PDF-1.7\n% drawings\n"),
+    wrong = "0".repeat(64);
+  await assert.rejects(go("upload/" + id, { version: y.version, hash: wrong, name: "d.pdf", type: "application/pdf", size: pdfBytes.length, n: 0, data: pdfBytes.toString("base64") }), /damaged/);
+  const pdfHash = createHash("sha256").update(pdfBytes).digest("hex");
+  await go("upload/" + id, { version: y.version, hash: pdfHash, name: "Layout drawings.pdf", type: "application/pdf", size: pdfBytes.length, n: 0, data: pdfBytes.toString("base64") });
+  const { estimateDefaults } = await import("../dist/engines.mjs");
+  const e = estimateDefaults(y.rates);
+  await assert.rejects(go("design/" + id, { version: y.version, model: { ...e, model3d: { hash: wrong, name: "x", size: 1 } } }), /3D model \(GLB\) is missing/);
+  await assert.rejects(go("design/" + id, { version: y.version, model: { ...e, drawings: { hash, name: "x", size: 1 } } }), /drawings \(PDF\) is missing/);
+  await go("design/" + id, { version: y.version, model: { ...e, model3d: { hash, name: "ignored", size: 1 }, drawings: { hash: pdfHash } } });
+  y = await go("project/" + id);
+  assert.deepEqual(y.design.model3d, { hash, name: "wall_1_.glb", size: file.length });
+  assert.equal(y.design.drawings.name, "Layout drawings.pdf");
+  // Founders download it whole.
+  const got = await go("file/" + id + "/" + hash);
+  assert.equal(got.headers.get("Content-Type"), "model/gltf-binary");
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(file));
+  await assert.rejects(go("file/" + id + "/" + wrong), /unavailable/);
+  // The client page shows the model in 3D and links the drawings.
+  await go("draft/" + id, { version: y.version });
+  const { url } = await go("share/" + id + "/" + id + "-R1", { version: y.version }),
+    path = new URL(url).pathname,
+    page = await (await client(store, path, "GET")).text();
+  assert.match(page, /import\{showModel\}from"\/q\/v\/model3d\.js"/);
+  assert.match(page, new RegExp('href="' + path + '/drawings"'));
+  assert.ok(Buffer.from(await (await client(store, path + "/model", "GET")).arrayBuffer()).equals(file));
+  assert.equal(await (await client(store, path + "/drawings", "GET")).text(), pdfBytes.toString());
+  assert.ok(sheets);
+});
+
+test("client page assets: only the 3D viewer and three.js are public, read-only", async () => {
+  const seen = [];
+  const env = { ASSETS: { fetch: async (u) => (seen.push(new URL(u).pathname), new Response("js", { headers: { "content-type": "text/javascript" } })) } };
+  for (const f of ["model3d.js", "vendor/three.module.js", "vendor/three.core.js", "vendor/OrbitControls.js"])
+    assert.equal((await worker.fetch(new Request(origin + "/q/v/" + f), env)).status, 200, f);
+  assert.deepEqual(seen, ["/model3d.js", "/vendor/three.module.js", "/vendor/three.core.js", "/vendor/OrbitControls.js"]);
+  assert.equal((await worker.fetch(new Request(origin + "/q/v/model3d.js", { method: "POST", body: "x" }), env)).status, 403);
+  for (const p of ["/q/v/app.js", "/q/v/../app.js", "/q/v/vendor/x.js", "/fs_studio_export.rbz"])
+    assert.equal((await worker.fetch(new Request(origin + p), env)).status, 403, p);
+});
+
 test("custom design without a DXF gets Studio's nested sheet layout", async () => {
   const { sheets, go } = fixture();
   const K = "K-0005";

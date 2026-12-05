@@ -477,3 +477,8 @@ body:has(#editor[open]) {
 #decision .eline .tsum.problem {
   color: #9b3b20;
 }
+#decision .m3d {
+  height: 360px;
+  margin-top: 8px;
+  background: #f3f1ec;
+}

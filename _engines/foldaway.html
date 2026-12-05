@@ -189,6 +189,57 @@ function estimateDefaults(r={}){
   sections:[{name:'Design & workshop',lines:[{type:'item',code:'DESIGN',qty:d.design},{type:'item',code:'SHOP',qty:d.shop},{type:'item',code:'FINISH',qty:1},{type:'item',code:'DELIVERY',qty:1}]},
    {name:'Installation',lines:[{type:'item',code:'INSTALL',qty:d.install}]}]}
 }
+// Parts from SketchUp (a cut list CSV or the Studio export bundle), sorted by material name:
+// a material named for a timber row in Prices (Length and unit length or m) becomes a timber line of cuts (length along grain);
+// any other part is a CNC sheet part. Bundle hardware ({code,name,qty}) becomes item lines. Codes missing from Prices are listed.
+const DESIGN_SECTION='From SketchUp';
+function fromDesign(rows,hardware,rates){
+ const cnc=[],timber=new Map(),items=new Map(),missing=new Set(),code=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'');
+ for(const r of rows){
+  const m=code(r.material),s=rates.get(m);
+  if(s&&s.l>0&&['length','m'].includes(s.u)){
+   const cuts=timber.get(m)||[],same=cuts.find(c=>c.len===r.a&&c.name===r.name.slice(0,60));
+   if(same)same.qty+=r.qty;else cuts.push({name:r.name.slice(0,60),len:r.a,qty:r.qty});timber.set(m,cuts)}
+  else cnc.push(r)}
+ for(const h of hardware||[]){
+  const c=code(h.code);if(!Number.isFinite(h.qty)||h.qty<=0)continue;
+  if(!rates.has(c)){missing.add(c||String(h.name||'?'));continue}
+  items.set(c,(items.get(c)||0)+h.qty)}
+ for(const [c,cuts] of timber)if(cuts.length>40)throw Error('More than 40 different '+c+' cuts. Group identical pieces in SketchUp (same name and length).');
+ const lines=[...[...timber].map(([c,cuts])=>({type:'timber',code:c,cuts})),...[...items].map(([c,qty])=>({type:'item',code:c,qty}))];
+ return {rows:cnc,lines,missing:[...missing]}
+}
+// The Studio export bundle from the SketchUp extension: {format:'fs-studio/1', source, parts:[{name,qty,a,d,t,material}], hardware:[{code,name,qty}]}.
+function readBundle(text){
+ let b;try{b=JSON.parse(text)}catch{throw Error('This is not a Studio export from SketchUp.')}
+ if(b?.format!=='fs-studio/1'||!Array.isArray(b.parts))throw Error('This is not a Studio export from SketchUp (format fs-studio/1).');
+ const num=(v,what,n)=>{if(!Number.isFinite(v)||v<=0)throw Error('Part '+n+': check '+what+'.');return Math.round(v*10)/10};
+ const rows=b.parts.map((p,i)=>({name:String(p.name||'Part '+(i+1)).slice(0,120),qty:p.qty,a:num(p.a,'length',i+1),d:num(p.d,'width',i+1),t:num(p.t,'thickness',i+1),material:String(p.material||'').slice(0,80)}));
+ if(rows.some(r=>!Number.isInteger(r.qty)||r.qty<1))throw Error('Check the part counts in the export.');
+ const hardware=(Array.isArray(b.hardware)?b.hardware:[]).map(h=>({code:String(h.code||'').slice(0,31),name:String(h.name||'').slice(0,120),qty:+h.qty}));
+ return {rows,hardware,source:String(b.source||'SketchUp model').slice(0,200)}
+}
+// Starter estimate templates. Quantities of 0 are placeholders: fill them in per job (a 0 line is not priced).
+// KIT_ codes are install rates per unit for flat-pack (IKEA) work: add them to Prices before using that template.
+const STARTERS=[
+ {name:'Flat-pack kitchen install (IKEA)',sections:[
+  {name:'Site & set-out',lines:[{type:'item',code:'DESIGN',qty:2},{type:'item',code:'INSTALL',qty:4}]},
+  {name:'Assembly & install',lines:[{type:'item',code:'KIT_BASE',qty:0},{type:'item',code:'KIT_WALL',qty:0},{type:'item',code:'KIT_TALL',qty:0},{type:'item',code:'KIT_DRAWER',qty:0},{type:'item',code:'KIT_PANEL',qty:0},{type:'item',code:'KIT_BENCH_M',qty:0},{type:'item',code:'KIT_APPLIANCE',qty:0}]},
+  {name:'Trades & site',lines:[{type:'allowance',name:'Plumber',cost:0,markup:10},{type:'allowance',name:'Electrician',cost:0,markup:10},{type:'allowance',name:'Rubbish removal',cost:0,markup:10},{type:'item',code:'DELIVERY',qty:1}]}]},
+ {name:'Entertainment wall',sections:[
+  {name:'Design',lines:[{type:'item',code:'DESIGN',qty:6}]},
+  {name:'Joinery',lines:[{type:'item',code:'SHOP',qty:16},{type:'item',code:'FINISH',qty:1}]},
+  {name:'Lighting & AV',lines:[{type:'item',code:'LIGHT',qty:0},{type:'allowance',name:'Electrician',cost:0,markup:10},{type:'allowance',name:'TV mount',cost:0,markup:10,optional:true}]},
+  {name:'Installation',lines:[{type:'item',code:'INSTALL',qty:8},{type:'item',code:'DELIVERY',qty:1}]}]},
+ {name:'Under-stair storage',sections:[
+  {name:'Measure & design',lines:[{type:'item',code:'DESIGN',qty:5}]},
+  {name:'Joinery',lines:[{type:'item',code:'SHOP',qty:20},{type:'item',code:'RUNNER',qty:0},{type:'item',code:'FINISH',qty:1}]},
+  {name:'Installation',lines:[{type:'item',code:'INSTALL',qty:10},{type:'item',code:'DELIVERY',qty:1}]}]}];
+// Apply a template to an estimate: its sections replace the estimate's; lines whose price-list item is missing are left out and listed.
+function applyTemplate(e,t,rates){
+ const missing=new Set(),sections=t.sections.map(s=>({name:s.name,lines:s.lines.filter(l=>l.type==='allowance'||rates.has(l.code)||(missing.add(l.code),false)).map(l=>structuredClone(l))}));
+ return {estimate:{...e,sections},missing:[...missing]}
+}
 // Custom designs saved before estimates: labour hours, delivery, finish, items and the extra allowance become lines. Same price.
 function fromImport(d){
  if(d?.kind!=='import')return d;

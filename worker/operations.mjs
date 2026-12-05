@@ -9,6 +9,7 @@ import {
   migrate,
   importStudy,
   variationCost,
+  cleanSections,
 } from "./model.mjs";
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 import { appointments, calendar } from "./calendar.mjs";
@@ -16,6 +17,7 @@ import { archive, pdf, record, invoicePdf, variationPdf } from "./quote.mjs";
 import { readFlow, advance, pay, status, addVariation, decideVariation } from "./flow.mjs";
 import { workshop } from "./pack.mjs";
 import { records, fit } from "./records.mjs";
+import { receive, read as readBlob, ref as blobRef } from "./blobs.mjs";
 const [ops, template, supplier] = [
   "1DCrLZwavblZuQba5yQoMhd0CFi9jfevChevI9xV_S8Y",
   "1HOylPRAB-LZq8NdRonNVIzYhUSqrEMsLzWHCakPzXuA",
@@ -76,7 +78,7 @@ export async function operations(api, store, e, path, d, email) {
     });
   const [, action, id, ref, extra] = path.split("/");
   check(
-    !extra && (!id || jobId.test(id)) && (!ref || /^K-\d+-[RIV]\d+$/.test(ref)),
+    !extra && (!id || jobId.test(id)) && (!ref || /^K-\d+-[RIV]\d+$/.test(ref) || (action === "file" && /^[0-9a-f]{64}$/.test(ref))),
   );
   if (id) {
     const pending = await store.get("pending:" + id);
@@ -184,6 +186,15 @@ export async function operations(api, store, e, path, d, email) {
   if (design?.p && brief?.product === "FS02")
     design = { ...design, p: migrate(design.p, brief) };
   const history = db.quotes(id);
+  // Stored 3D models and drawings, for founders.
+  if (action === "file") {
+    const b = db.blob(ref),
+      body = b && readBlob(db, ref);
+    check(body, "File unavailable", 404);
+    return new Response(body, {
+      headers: { "Content-Type": b.type, "Content-Disposition": (b.type === "application/pdf" ? "inline" : "attachment") + '; filename="' + b.name + '"' },
+    });
+  }
   check(!ref || ref.startsWith(id + "-"), "Wrong job for revision", 403);
   const previous = history.find((r) => r[0] === ref);
   const snapshot = (r) => {
@@ -271,6 +282,16 @@ export async function operations(api, store, e, path, d, email) {
   if (action === "paid") {
     check(/^K-\d+-I\d+$/.test(ref || ""), "Choose an invoice");
     return saveFlow(pay(flow, ref, d, email));
+  }
+  // A part of a 3D model or drawings upload. The design refers to it once complete.
+  if (action === "upload") return receive(db, d);
+  // Estimate templates are shared by every job; saved from an open project.
+  if (action === "template" || action === "untemplate") {
+    const name = String(d.name || "").trim();
+    check(name && name.length <= 60, "Name the template (up to 60 characters)");
+    if (action === "untemplate") db.dropTemplate(name);
+    else db.putTemplate(name, cleanSections(d.sections), email);
+    return { ok: true };
   }
   // Client links: one per revision. Issued revisions only, except on test
   // projects. The link is shown in Studio for a founder to send.
@@ -380,7 +401,10 @@ export async function operations(api, store, e, path, d, email) {
     history: history.map((r) => ({ ref: r[0], status: r[5], total: r[8] })),
     synced,
   };
-  if (action === "project") info.events = await appointments(api, id, consult);
+  if (action === "project") {
+    info.events = await appointments(api, id, consult);
+    info.templates = db.templates();
+  }
   // Call sheet: save the brief and the F/S 02 design in one step. The layout
   // starts from the shared defaults; only the listed fine-tune values override.
   if (action === "configure") {
@@ -475,7 +499,9 @@ export async function operations(api, store, e, path, d, email) {
         db.putFile(hash, name, m.imageData);
         image = { hash, name, type, size: m.imageData.length };
       } else if (image) check(db.file(image.hash), "Design image missing. Upload it again.");
-      model = importStudy(brief, { kind: m.kind, source: m.source, rows: m.rows, p: m.p, sections: m.sections, dxf, image }, stockRows);
+      const model3d = blobRef(db, m.model3d, "model/gltf-binary"),
+        drawings = blobRef(db, m.drawings, "application/pdf");
+      model = importStudy(brief, { kind: m.kind, source: m.source, rows: m.rows, p: m.p, sections: m.sections, dxf, image, model3d, drawings }, stockRows);
     } else {
       check(
         Array.isArray(d.model?.state?.cabinets) &&

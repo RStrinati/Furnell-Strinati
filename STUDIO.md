@@ -23,6 +23,27 @@ For one-off design and install work. Choose **Custom** as the product in the bri
 - **CNC parts** are optional: a cut list (and DXF) adds a CNC panels section with the sheets and cutting. Without a cut list the job has no CNC file or parts CSV; the install guide lists the scope by section.
 - Custom designs saved before estimates are converted when next opened or saved: labour hours, delivery, finish, items and the extra allowance become lines, at the same price.
 
+### Templates
+
+**Templates** (top of the estimate) replace the estimate's sections with a saved set. Starters: flat-pack kitchen install (IKEA), entertainment wall, under-stair storage. Lines at 0 are placeholders to fill in per job. **Save as template** keeps the current sections for every job; saving under an existing name replaces it.
+
+The flat-pack starter prices assembly and installation per unit. Add these rows to Prices (unit `each`, or `m` for benchtop) at your installed rate, or the template leaves them out and lists them: `KIT_BASE`, `KIT_WALL`, `KIT_TALL`, `KIT_DRAWER` (drawer fronts and runners), `KIT_PANEL` (cover panels, fillers, kickboards), `KIT_BENCH_M` (benchtop fitting per metre), `KIT_APPLIANCE`.
+
+### SketchUp jobs
+
+Design in SketchUp; Studio prices it, shows it to the client in 3D and makes the workshop files.
+
+1. **Install the extension once.** Download it from the estimate page (**From SketchUp** > Download the SketchUp extension) and in SketchUp choose Extensions > Extension Manager > Install Extension.
+2. **Model to these rules** (also under Extensions > F/S Studio > Modelling rules):
+   - Every part is a group or component. Its size is its own geometry: the longest side is the length (grain), the shortest the thickness.
+   - Name each **material as its Prices code**: `PLY18` for CNC sheet parts, `PINE4219` for timber cut from stock lengths. Parts with any other material, or none, are CNC sheet parts priced by thickness (PLY<t>).
+   - Hardware is a component named `HW <CODE> ...`, such as `HW RUNNER 500`. It is counted, not measured.
+   - Hidden objects and hidden tags are left out. Keep a template .skp with these materials and your standard components (carcasses, shelf modules, battens) and start each job from it.
+3. **Export:** Extensions > F/S Studio > Export for Studio saves `<name>-studio.json` (parts, timber, hardware) and `<name>.glb` (the 3D model) side by side. Make the drawings in LayOut and export a PDF.
+4. **In Studio**, on the estimate page under **From SketchUp**: choose the JSON as the cut list, the GLB as the 3D model and the PDF as the drawings. Sheet parts become the CNC cut list; timber and hardware go in a **From SketchUp** section, replaced on each import. Codes not in Prices are listed and left out. Then add labour, allowances and trades, or start from a template first.
+
+The client's quotation page shows the 3D model (drag to turn, pinch to zoom) and links the drawings. The workshop pack links the drawings. 3D models and drawings can be up to 25 MB each, are stored once in Studio, and are frozen with each revision like the DXF. An OpenCutList CSV still works in place of the JSON: name its materials the same way.
+
 ### Variations
 
 After acceptance the brief, design and quotation stay locked. Changes go in section 06 as **variations**: a description and lines (items or allowances; a negative quantity or cost is a credit), priced with the accepted quotation's contingency and margin and the current price list, with no second overhead. Each has a PDF for the client to sign (`/api/variation/K-xxxx/K-xxxx-Vn`). Record the approval with a note of how the client agreed, or withdraw it. Approved variations are added to the balance invoice; once the balance has been issued, an approved variation gets its own invoice (a credit if negative). Installed and Complete are blocked while a variation awaits a decision.

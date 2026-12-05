@@ -424,6 +424,7 @@ function delivery() {
             ...(x.design.cost?.items?.some((i) => i.lengths) ? [" · ", link("Saw list", "/api/saw/" + id + "/" + ref)] : []),
             " · ",
             link("Supplier order", "/api/order/" + id + "/" + ref),
+            ...(x.design.drawings ? [" · ", link("Drawings · PDF", "/api/file/" + id + "/" + x.design.drawings.hash)] : []),
           ]
         : []),
     );

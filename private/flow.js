@@ -13,6 +13,11 @@ import {
   fromImport,
   estimateCost,
   linePrice,
+  STARTERS,
+  applyTemplate,
+  DESIGN_SECTION,
+  fromDesign,
+  readBundle,
   layouts,
   bays,
 } from "./calculator.js";
@@ -565,7 +570,7 @@ function workshop(p, m, a) {
 function importPage() {
   const saved = ["import", "estimate"].includes(x.design?.kind) ? fromImport(structuredClone(x.design)) : null,
     est = saved
-      ? { source: saved.source || "", rows: saved.rows || [], dxf: saved.dxf || null, image: saved.image || null, p: saved.p, sections: saved.sections }
+      ? { source: saved.source || "", rows: saved.rows || [], dxf: saved.dxf || null, image: saved.image || null, model3d: saved.model3d || null, drawings: saved.drawings || null, p: saved.p, sections: saved.sections }
       : estimateDefaults(x.rates);
   Object.assign(est, { columns: null, dxfText: null, dxfName: null, imageData: null, imageName: null, imageRemoved: false });
   stock = fsParse(x.csv);
@@ -574,6 +579,7 @@ function importPage() {
     output = node("div"),
     error = node("div"),
     dxfInfo = node("p"),
+    importNote = Object.assign(node("p", "", "flag"), { hidden: true }),
     fail = (text) => error.replaceChildren(node("p", text, "problem")),
     changed = () => {
       dirty = true;
@@ -585,6 +591,65 @@ function importPage() {
       "p",
       "Build the price in sections, such as a room or a piece. Each line is a price-list item (materials, hardware, labour hours, delivery) or an allowance for trades and one-off costs. Tick Optional to offer a line as an add-on: it is priced on the quotation but not included in the total.",
     ),
+  );
+  // Templates: start from a starter or one of your own, or save this estimate's sections as a template.
+  const tpl = details(panel, "Templates", !saved),
+    pickT = node("select"),
+    tName = Object.assign(node("input"), { maxLength: 60, placeholder: "Template name" }),
+    fill = () => {
+      pickT.replaceChildren();
+      for (const t of STARTERS) pickT.add(new Option("Starter · " + t.name, "s:" + t.name));
+      for (const t of x.templates || []) pickT.add(new Option(t.name + " · " + t.by.split("@")[0], "t:" + t.name));
+    };
+  pickT.setAttribute("aria-label", "Template");
+  tName.setAttribute("aria-label", "Template name");
+  fill();
+  const useT = btn("Use template", () => {
+    const [kind, name] = [pickT.value.slice(0, 1), pickT.value.slice(2)],
+      t = (kind === "s" ? STARTERS : x.templates || []).find((v) => v.name === name);
+    if (!t) return;
+    if (est.sections.some((s) => s.lines.length) && !confirm("Replace this estimate's sections with “" + t.name + "”? The cut list, timber and settings stay.")) return;
+    const r = applyTemplate(est, t, stock);
+    est.sections = r.estimate.sections;
+    sections();
+    changed();
+    if (r.missing.length)
+      fail("Left out, not in Prices yet: " + r.missing.join(", ") + ". Add them to Prices (with unit and cost) and use the template again.");
+  });
+  const saveT = btn("Save as template", async () => {
+    const name = tName.value.trim();
+    if (!name) return fail("Name the template first.");
+    if ((x.templates || []).some((t) => t.name === name) && !confirm("Replace the template “" + name + "”?")) return;
+    const body = est.sections.map((s) => ({ name: s.name.trim(), lines: s.lines }));
+    try {
+      await api("template/" + x.id, { version: x.version, name, sections: body });
+      x.templates = [...(x.templates || []).filter((t) => t.name !== name), { name, sections: structuredClone(body), by: "you", at: "" }].sort((a, b) => a.name.localeCompare(b.name));
+      fill();
+      message("Template “" + name + "” saved. Every job can use it.");
+    } catch (e) {
+      fail(e.message);
+    }
+  });
+  const dropT = btn("Delete template", async () => {
+    if (!pickT.value.startsWith("t:")) return fail("Starters cannot be deleted.");
+    const name = pickT.value.slice(2);
+    if (!confirm("Delete the template “" + name + "” for every job?")) return;
+    try {
+      await api("untemplate/" + x.id, { version: x.version, name });
+      x.templates = (x.templates || []).filter((t) => t.name !== name);
+      fill();
+    } catch (e) {
+      fail(e.message);
+    }
+  });
+  const tRow = node("div", null, "item"),
+    sRow = node("div", null, "item");
+  tRow.append(pickT, useT, dropT);
+  sRow.append(tName, saveT);
+  tpl.append(
+    node("p", "A template is a set of sections and lines. Starters: flat-pack kitchen install, entertainment wall, under-stair storage. Lines at 0 are placeholders to fill in per job."),
+    tRow,
+    sRow,
   );
   // Sections.
   const list = node("div", null, "sections");
@@ -798,17 +863,17 @@ function importPage() {
     r.readAsDataURL(f);
   };
   // Cut list and DXF for CNC parts.
-  const cnc = details(panel, "CNC parts · cut list and DXF", !!est.rows.length);
+  const cnc = details(panel, "From SketchUp · cut list, timber, hardware, DXF, 3D model and drawings", !!(est.rows.length || est.model3d || est.drawings));
   cnc.append(
     node(
       "p",
       "Optional. Export the cut list from OpenCutList, Fusion or a spreadsheet as CSV in millimetres, with a heading row: Name, Count, Length, Width, Thickness, Material. Length is taken as the grain direction. The sheets and cutting are priced in a CNC panels section.",
     ),
   );
-  const csvInput = Object.assign(node("input"), { type: "file", accept: ".csv,.txt,text/csv" }),
+  const csvInput = Object.assign(node("input"), { type: "file", accept: ".csv,.txt,text/csv,.json,application/json" }),
     dxfInput = Object.assign(node("input"), { type: "file", accept: ".dxf" }),
     files = node("div", null, "inputs"),
-    csvLabel = node("label", "Cut list · CSV"),
+    csvLabel = node("label", "Cut list · CSV, or the Studio export from SketchUp (JSON)"),
     dxfLabel = node("label", "Cutter DXF · optional"),
     clear = btn("Remove cut list and DXF", () => {
       Object.assign(est, { rows: [], source: "", columns: null, dxf: null, dxfText: null, dxfName: null });
@@ -817,15 +882,90 @@ function importPage() {
   csvLabel.append(csvInput);
   dxfLabel.append(dxfInput);
   files.append(csvLabel, dxfLabel);
-  cnc.append(files, dxfInfo, clear);
+  cnc.append(
+    node("p", "Fastest: install the F/S Studio extension in SketchUp (Extension Manager > Install Extension), then Extensions > F/S Studio > Export for Studio, and choose the -studio.json file here and the .glb below."),
+    link("Download the SketchUp extension (.rbz)", "/fs_studio_export.rbz"),
+    files,
+    importNote,
+    dxfInfo,
+    clear,
+  );
+  // The SketchUp model in 3D (GLB) and the LayOut drawings (PDF), for Studio, the workshop and the client page.
+  const big = node("div", null, "inputs"),
+    glbLabel = node("label", "3D model · GLB from SketchUp (File > Export > 3D Model), 25 MB at most"),
+    pdfLabel = node("label", "Drawings · PDF from LayOut, 25 MB at most"),
+    glbInput = Object.assign(node("input"), { type: "file", accept: ".glb,model/gltf-binary" }),
+    pdfInput = Object.assign(node("input"), { type: "file", accept: ".pdf,application/pdf" }),
+    bigInfo = node("p"),
+    view3 = node("div", null, "m3d");
+  glbLabel.append(glbInput);
+  pdfLabel.append(pdfInput);
+  big.append(glbLabel, pdfLabel);
+  let stop3 = null;
+  const show3 = btn("Show 3D model", async () => {
+    stop3?.();
+    view3.hidden = false;
+    view3.textContent = "Loading…";
+    try {
+      const { showModel } = await import("./model3d.js");
+      stop3 = await showModel(view3, "/api/file/" + x.id + "/" + est.model3d.hash);
+    } catch (e) {
+      view3.textContent = e.message;
+    }
+  });
+  const dropFiles = btn("Remove 3D model and drawings", () => {
+    stop3?.();
+    view3.hidden = true;
+    Object.assign(est, { model3d: null, drawings: null });
+    changed();
+  });
+  view3.hidden = true;
+  cnc.append(big, bigInfo, show3, dropFiles, view3);
+  const PART = 1_350_000;
+  async function upload(f, type, key) {
+    if (f.size > 25_000_000) return fail("The file is over 25 MB. Purge unused components and materials in SketchUp, or lower texture sizes, and export again.");
+    const buf = await f.arrayBuffer(),
+      hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map((b) => b.toString(16).padStart(2, "0")).join(""),
+      parts = Math.ceil(f.size / PART);
+    for (let n = 0; n < parts; n++) {
+      bigInfo.textContent = "Uploading " + f.name + " · " + Math.round((n / parts) * 100) + "%";
+      const data = await new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result).slice(String(r.result).indexOf(",") + 1));
+        r.onerror = () => no(Error("Could not read " + f.name));
+        r.readAsDataURL(new Blob([buf.slice(n * PART, (n + 1) * PART)]));
+      });
+      const res = await api("upload/" + x.id, { version: x.version, hash, name: f.name, type, size: f.size, n, data });
+      if (res.done) break;
+    }
+    est[key] = { hash, name: f.name.replace(/[^\w .()-]/g, "_").slice(0, 200), size: f.size };
+    changed();
+  }
+  glbInput.onchange = () => glbInput.files[0] && upload(glbInput.files[0], "model/gltf-binary", "model3d").catch((e) => fail(e.message));
+  pdfInput.onchange = () => pdfInput.files[0] && upload(pdfInput.files[0], "application/pdf", "drawings").catch((e) => fail(e.message));
   csvInput.onchange = async () => {
     const f = csvInput.files[0];
     if (!f) return;
     try {
-      if (f.size > 500000) throw Error("The cut list is over 500 KB. Check you exported the CSV.");
-      const r = cutlist(await f.text());
-      Object.assign(est, { rows: r.rows, columns: r.columns, source: f.name.slice(0, 200) });
+      if (f.size > 1000000) throw Error("The file is over 1 MB. Check you exported the cut list.");
+      const text = await f.text(),
+        bundle = /\.json$/i.test(f.name) || text.trimStart().startsWith("{"),
+        r = bundle ? readBundle(text) : { ...cutlist(text), hardware: [] },
+        routed = fromDesign(r.rows, r.hardware, stock);
+      Object.assign(est, { rows: routed.rows, columns: bundle ? null : r.columns, source: (bundle ? r.source : f.name).slice(0, 200) });
+      // Timber and hardware from the model go in their own section, replaced on each import.
+      const at = est.sections.findIndex((s) => s.name === DESIGN_SECTION);
+      if (routed.lines.length) {
+        const s = { name: DESIGN_SECTION, lines: routed.lines };
+        if (at >= 0) est.sections[at] = s;
+        else est.sections.splice(Math.min(1, est.sections.length), 0, s);
+      } else if (at >= 0) est.sections.splice(at, 1);
+      sections();
       changed();
+      importNote.textContent = routed.missing.length
+        ? "Not in Prices, left out: " + routed.missing.join(", ") + ". Add them to Prices and import again."
+        : "";
+      importNote.hidden = !routed.missing.length;
     } catch (e) {
       fail(e.message);
     }
@@ -879,6 +1019,15 @@ function importPage() {
         ? est.image.name + " · stored in Studio"
         : "No image: the client page shows the scope only.";
     imageView.hidden = !est.imageData;
+    const mb = (n) => (n / 1e6).toFixed(1) + " MB";
+    bigInfo.replaceChildren(
+      est.model3d ? "3D model " + est.model3d.name + " · " + mb(est.model3d.size) : "No 3D model",
+      " · ",
+      est.drawings ? link("Drawings " + est.drawings.name + " · " + mb(est.drawings.size), "/api/file/" + x.id + "/" + est.drawings.hash) : "No drawings",
+      ". Saved with the estimate; the client sees both on their quotation page.",
+    );
+    show3.hidden = !est.model3d;
+    dropFiles.hidden = !est.model3d && !est.drawings;
     if (est.imageData) imageView.src = est.imageData;
     imageClear.hidden = !est.image && !est.imageData;
     for (const b of list.querySelectorAll(".eprice")) b.textContent = "";
@@ -952,6 +1101,8 @@ function importPage() {
         dxf: est.dxf,
         ...(est.dxfText ? { dxfText: est.dxfText, dxfName: est.dxfName } : {}),
         ...(est.image ? { image: est.image } : {}),
+        ...(est.model3d ? { model3d: est.model3d } : {}),
+        ...(est.drawings ? { drawings: est.drawings } : {}),
         ...(est.imageData ? { imageData: est.imageData, imageName: est.imageName } : est.imageRemoved ? { imageData: null } : {}),
       };
       next.disabled = false;
