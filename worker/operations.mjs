@@ -7,7 +7,9 @@ import {
   study,
   csv,
   migrate,
+  importStudy,
 } from "./model.mjs";
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 import { appointments, calendar } from "./calendar.mjs";
 import { archive, pdf, record, invoicePdf } from "./quote.mjs";
 import { readFlow, advance, pay, status } from "./flow.mjs";
@@ -209,6 +211,7 @@ export async function operations(api, store, e, path, d, email) {
       action,
       snap,
       !!flow.steps.release && flow.accepted?.ref === ref,
+      db.file,
     );
   }
   if (["pdf", "estimate"].includes(action)) {
@@ -360,7 +363,7 @@ export async function operations(api, store, e, path, d, email) {
     return { rates, stockRows };
   }
   const { rates, stockRows } = await getRates();
-  const quick = estimate(brief, rates, stockRows);
+  const quick = estimate(brief, rates, stockRows, design);
   if (action === "project")
     return {
       ...info,
@@ -373,7 +376,26 @@ export async function operations(api, store, e, path, d, email) {
   if (action === "design") {
     let model;
     if (brief.product === "FS02") model = study(brief, d.model, stockRows);
-    else {
+    else if (brief.product === "CUSTOM") {
+      // Imported cut list, plus an optional DXF sent once as text and kept
+      // by its SHA-256, so frozen quotations point at the exact file.
+      const m = d.model && typeof d.model === "object" ? d.model : {};
+      let dxf = m.dxf || null;
+      if (typeof m.dxfText === "string") {
+        check(
+          m.dxfText.length <= 1_900_000 &&
+            /\bSECTION\b/.test(m.dxfText) &&
+            /\bENTITIES\b/.test(m.dxfText) &&
+            !m.dxfText.includes("\0"),
+          "Choose an ASCII DXF file of 1.9 MB at most",
+        );
+        const hash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m.dxfText))),
+          name = String(m.dxfName || "design.dxf").replace(/[^\w .()-]/g, "_").slice(0, 200);
+        db.putFile(hash, name, m.dxfText);
+        dxf = { hash, name, size: m.dxfText.length };
+      } else if (dxf) check(db.file(dxf.hash), "DXF missing. Upload it again.");
+      model = importStudy(brief, { kind: m.kind, source: m.source, rows: m.rows, p: m.p, dxf }, stockRows);
+    } else {
       check(
         Array.isArray(d.model?.state?.cabinets) &&
           d.model.state.cabinets.length <= 40 &&
@@ -394,7 +416,11 @@ export async function operations(api, store, e, path, d, email) {
   check(design, "Save a design first");
   const rev = Math.max(0, ...history.map((r) => Number(r[1]) || 0)) + 1;
   const fs =
-    brief.product === "FS02" ? study(brief, design.p, stockRows) : null;
+    brief.product === "FS02"
+      ? study(brief, design.p, stockRows)
+      : brief.product === "CUSTOM"
+        ? importStudy(brief, design, stockRows)
+        : null;
   const amount = fs ? +fs.cost.price.toFixed(2) : quick.target;
   const snap = {
     id,

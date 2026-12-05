@@ -747,3 +747,109 @@ test("3D drag handles sit on the model and turn movement into design values", as
     assert.ok(readFileSync("dist/" + f, "utf8").length > 1000, f);
   assert.match(readFileSync("dist/vendor/OrbitControls.js", "utf8"), /from '\.\/three\.module\.js'/);
 });
+
+test("cut list import reads OpenCutList-style and plain CSVs, and refuses non-mm", async () => {
+  const { cutlist } = await import("../dist/engines.mjs");
+  const ocl = cutlist('\uFEFFNumber;Name;Count;Cutting length;Length;Width;Thickness;Material name\r\nA;Carcass side;2;722 mm;720 mm;560 mm;18 mm;Birch\r\nB;Back;1;;1196,5 mm;716 mm;12 mm;Birch\r\n');
+  assert.deepEqual(ocl.rows[0], { name: "Carcass side", qty: 2, a: 720, d: 560, t: 18, material: "Birch" });
+  assert.equal(ocl.rows[1].a, 1196.5);
+  assert.equal(ocl.columns.a, "Length");
+  const plain = cutlist("Part,Qty,Length,Width,Thickness\nShelf,4,800,300,18\n");
+  assert.equal(plain.rows[0].qty, 4);
+  assert.throws(() => cutlist("Part,Qty,Length,Width,Thickness\nShelf,1,31.5 in,12 in,0.75 in\n"), /millimetres/);
+  assert.throws(() => cutlist("Part,Length,Width\nShelf,800,300\n"), /Thickness/);
+  assert.throws(() => cutlist("Hello\nworld\n"), /heading row/);
+});
+
+test("custom imported design: cut list + DXF through quote, release and workshop pack", async () => {
+  const { sheets, go } = fixture();
+  const K = "K-0004";
+  sheets.Jobs.push([K, "", "Joinery Client", "", "", "", "", "Consultation"]);
+  const b = { ...brief, product: "CUSTOM", width: 2400, height: 900, depth: 600, desktop: 0, drawers: 0, shelves: 0, trays: 0, led: false, verified: true };
+  await go("brief/" + K, { version: 0, brief: b });
+  let y = await go("project/" + K);
+  assert.equal(y.quick.pending, true);
+  await assert.rejects(go("draft/" + K, { version: 1 }), /design first/);
+  const { cutlist, importDefaults } = await import("../dist/engines.mjs");
+  const { rows } = cutlist("Name;Count;Length;Width;Thickness\nSide;4;860;560;18\nTop;2;1180;560;18\nBack;2;1180;860;12\n");
+  const p = { ...importDefaults(y.rates), items: [{ code: "RUNNER", qty: 2 }] };
+  const dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nCUT\n10\n0\n20\n0\n11\n100\n21\n0\n0\nENDSEC\n0\nEOF\n";
+  await go("design/" + K, { version: 1, model: { kind: "import", source: "kitchen.csv", rows, p, dxf: null, dxfText: dxf, dxfName: "kitchen/../v2.dxf" } });
+  y = await go("project/" + K);
+  assert.equal(y.design.kind, "import");
+  assert.equal(y.design.panels, 8);
+  assert.match(y.design.dxf.hash, /^[0-9a-f]{64}$/);
+  assert.equal(y.design.dxf.name, "kitchen_.._v2.dxf");
+  assert.equal(y.design.dxfText, undefined, "the DXF is stored once, not in the design");
+  assert.ok(y.design.cost.items.some((i) => i.code === "RUNNER" && i.qty === 2));
+  assert.ok(y.design.cost.items.some((i) => i.code === "PLY12"));
+  assert.equal(y.quick.target, Math.round(y.design.cost.price * 100) / 100);
+  // Re-saving with the stored reference keeps the same file.
+  await go("design/" + K, { version: 2, model: { kind: "import", source: "kitchen.csv", rows, p: { ...p, extra: 50 }, dxf: y.design.dxf } });
+  y = await go("project/" + K);
+  assert.equal(y.design.p.extra, 50);
+  await assert.rejects(
+    go("design/" + K, { version: 3, model: { kind: "import", source: "x.csv", rows, p, dxf: { ...y.design.dxf, hash: "0".repeat(64) } } }),
+    /DXF missing/,
+  );
+  await go("draft/" + K, { version: 3 });
+  const R1 = K + "-R1";
+  const pdf = await (await go("pdf/" + K + "/" + R1)).text();
+  assert.match(pdf, /Custom joinery/);
+  const rfq = await (await go("cnc/" + K + "/" + R1)).text();
+  assert.match(rfq, /RFQ ONLY - DO NOT CUT/);
+  assert.match(rfq, /LINE\n8\nCUT/);
+  const guide = await (await go("guide/" + K + "/" + R1)).text();
+  assert.match(guide, /Custom joinery · Assembly/);
+  assert.match(guide, /kitchen\.csv/);
+  assert.match(guide, /RUNNER/);
+  // Not a test job: accept needs an issued quote, so record the steps directly
+  // on the flow with test rules by checking release is allowed for CUSTOM.
+  const { nextStep } = await import("../worker/flow.mjs");
+  const blocked = nextStep({ steps: { accept: { at: "x" } }, invoices: [{ kind: "Deposit", paid: { at: "x" } }], accepted: { ref: R1 } }, { test: false, brief: b, design: y.design, history: [{ ref: R1, status: "Issued" }], snapshot: () => null, equal: () => true });
+  assert.doesNotMatch(String(blocked?.blocked || ""), /F\/S 02/);
+  const parts = await (await go("parts/" + K + "/" + R1)).text();
+  assert.equal(parts.trim().split("\n").length, 9);
+  assert.match(parts, /^RFQ ONLY/);
+});
+
+test("custom design without a DXF gets Studio's nested sheet layout", async () => {
+  const { sheets, go } = fixture();
+  const K = "K-0005";
+  sheets.Jobs.push([K, "", "Shelves", "", "", "", "", "Consultation"]);
+  const b = { ...brief, product: "CUSTOM", desktop: 0, verified: true };
+  await go("brief/" + K, { version: 0, brief: b });
+  const { importDefaults } = await import("../dist/engines.mjs");
+  const y = await go("project/" + K);
+  await go("design/" + K, { version: 1, model: { kind: "import", source: "shelves.csv", rows: [{ name: "Shelf", qty: 6, a: 900, d: 280, t: 18, material: "" }], p: importDefaults(y.rates), dxf: null } });
+  await go("draft/" + K, { version: 2 });
+  const cnc = await (await go("cnc/" + K + "/" + K + "-R1")).text();
+  assert.match(cnc, /CUT_OUTSIDE_18MM/);
+  assert.match(cnc, /RFQ ONLY - DO NOT CUT/);
+  await assert.rejects(
+    go("design/" + K, { version: 2, model: { kind: "import", source: "bad.csv", rows: [{ name: "Huge", qty: 1, a: 5000, d: 280, t: 18 }], p: importDefaults(y.rates), dxf: null } }),
+    /exceeds usable stock/,
+  );
+});
+
+test("custom job on the test project: accept, deposit, release; released DXF is the file as uploaded", async () => {
+  const { go } = fixture();
+  const b = { ...brief, product: "CUSTOM", desktop: 0, verified: true };
+  await go("brief/" + id, { version: 0, brief: b });
+  const { importDefaults } = await import("../dist/engines.mjs");
+  const y = await go("project/" + id);
+  const dxf = "  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nCIRCLE\r\n  8\r\nHOLES\r\n 10\r\n50\r\n 20\r\n50\r\n 40\r\n5\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n";
+  await go("design/" + id, { version: 1, model: { kind: "import", source: "unit.csv", rows: [{ name: "Panel", qty: 2, a: 800, d: 400, t: 18 }], p: importDefaults(y.rates), dxf: null, dxfText: dxf, dxfName: "unit.dxf" } });
+  await go("draft/" + id, { version: 2 });
+  const R1 = id + "-R1";
+  const rfq = await (await go("cnc/" + id + "/" + R1)).text();
+  assert.match(rfq, /ENTITIES\r\n0\r\nTEXT\r\n8\r\nRFQ_ONLY/);
+  await go("progress/" + id, { version: 2, step: "accept", confirm: R1 });
+  const z = await go("project/" + id);
+  const deposit = z.flow.invoices[0].no;
+  await go("paid/" + id + "/" + deposit, { version: 3, confirm: deposit });
+  await go("progress/" + id, { version: 4, step: "release", confirm: true });
+  const released = await go("cnc/" + id + "/" + R1);
+  assert.equal(await released.text(), dxf);
+  assert.match(released.headers.get("content-disposition"), /K-0001-R1-unit\.dxf/);
+});

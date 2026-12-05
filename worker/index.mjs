@@ -81,7 +81,9 @@ export default {
             r.headers.get("x-studio") !== "1"
       )
         return secure(new Response("Denied", { status: 403 }));
-      if (!read && (await r.clone().arrayBuffer()).byteLength > 60000)
+      // Designs may carry an imported DXF (stored up to 1.9 MB).
+      const cap = /^\/api\/design\/K-\d+$/.test(p) ? 2_500_000 : 60000;
+      if (!read && (await r.clone().arrayBuffer()).byteLength > cap)
         return secure(new Response("Too large", { status: 413 }));
       return secure(await send(e, r, user));
     }

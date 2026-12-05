@@ -69,7 +69,9 @@ export function pdf(s, issued = false) {
     573,
     b.product === "FS02"
       ? "F/S 02    Wall-mounted folding workstation"
-      : "F/S 01    Entertainment unit",
+      : b.product === "CUSTOM"
+        ? "Custom joinery    Designed to your brief"
+        : "F/S 01    Entertainment unit",
     18,
   );
   line(
@@ -78,17 +80,25 @@ export function pdf(s, issued = false) {
       " mm   /   " +
       (b.verified ? "Measurements checked" : "Provisional dimensions"),
   );
-  line(
-    510,
-    "Drawers " +
-      b.drawers +
-      "    Shelves " +
-      b.shelves +
-      "    Paper dividers " +
-      b.trays +
-      (b.led ? "    Integrated LED" : ""),
-  );
-  if (b.desktop) line(486, "Desktop height " + b.desktop + " mm");
+  if (b.product === "CUSTOM")
+    line(
+      510,
+      s.design?.panels
+        ? s.design.panels + " CNC-cut panels    Designed to your brief and drawings"
+        : "Designed to your brief and drawings",
+    );
+  else
+    line(
+      510,
+      "Drawers " +
+        b.drawers +
+        "    Shelves " +
+        b.shelves +
+        "    Paper dividers " +
+        b.trays +
+        (b.led ? "    Integrated LED" : ""),
+    );
+  if (b.desktop && b.product !== "CUSTOM") line(486, "Desktop height " + b.desktop + " mm");
   let y = 450;
   for (const [label, v] of [
     ["Material", b.material],

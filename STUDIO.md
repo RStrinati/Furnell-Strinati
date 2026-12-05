@@ -10,6 +10,15 @@ The public GitHub Pages site stays at the repository root. Legacy studio pages r
 6. The current hourly reconciliation remains the sole registration writer. After a controlled handover, pause it, confirm no run is active and only then change REGISTER_FORMS to on and redeploy. Keep GST_REGISTERED false until registration is confirmed. The media unit uses the provisional Quick Quote basis and cannot be issued until detailed costing is verified.
 7. For rollback restore the previous Worker version, keep a single registration writer and retain existing project records. Workflow records in 'Studio Projects' column F are ignored by older versions. Check that no project shows "Google Sheets copy is behind" before rolling back: older versions read the sheets, so they see only what the mirror has written.
 
+## Custom jobs (imported design)
+
+For one-off pieces designed in SketchUp (with OpenCutList), Fusion or similar. Choose **Custom · imported design** as the product in the brief, then in Design:
+
+- **Cut list CSV** (required): one heading row, then one row per part, in millimetres. Studio finds the columns by name (Name, Count/Qty, Length, Width, Thickness, Material) and shows which it used. Commas, semicolons or tabs; "mm" suffixes and decimal commas are fine; inches, cm or m are refused. Length is taken as the grain direction. OpenCutList: prefer the final Length over Cutting length, so the CNC cuts finished sizes.
+- **DXF** (optional, ASCII, up to 1.9 MB): stored once in Studio by its SHA-256, so a frozen quotation always points at the exact file it was priced with. Before release, the CNC download adds a visible "RFQ ONLY - DO NOT CUT" note; after release it is the file exactly as uploaded. Without a DXF the CNC file is Studio's nested sheet layout of the cut list.
+- **Pricing**: Studio nests the parts on the sheet size given and prices sheets by thickness from `PLY<t>` rows (PLY18, PLY12, PLY06; a 25 mm part needs a PLY25 row), plus CUT, DELIVERY, FINISH, chosen price-list items (runners, hinges...), labour hours, overhead, contingency and margin. Quick Quote for a custom job is this price.
+- The quotation, acceptance, invoices, release and workshop pack (CNC file, parts CSV, assembly and install guide built from the cut list) work as for F/S 02.
+
 ## Where records live
 
 - **Studio's own database** (the Durable Object's SQLite) holds the records Studio writes: project brief, design, version and workflow, plus every quotation revision with its frozen snapshot. There is no 48 KB cell limit, no dependence on sheet row positions, and saving does not depend on Google being available.

@@ -40,7 +40,7 @@ export function nextStep(f, c) {
   }
   if (key === "release") {
     const snap = c.snapshot(f.accepted.ref);
-    if (c.brief.product !== "FS02") blocked.push("Release is set up for F/S 02 only");
+    if (!["FS02", "CUSTOM"].includes(c.brief.product)) blocked.push("Release is set up for F/S 02 and imported designs only");
     if (!c.brief.verified) blocked.push("Verify the site dimensions in the brief");
     if (f.invoices.some((v) => v.kind === "Deposit" && !v.paid)) blocked.push("Record the deposit payment");
     if (!same(snap?.design?.p, c.design?.p, c.equal)) blocked.push("The design no longer matches the accepted quotation");

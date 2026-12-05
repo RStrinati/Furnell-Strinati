@@ -194,8 +194,9 @@ async function openProject(id) {
   }
   $("tools").hidden = !x.brief;
   if (!x.brief) return;
-  $("price").textContent =
-    "AUD " + x.quick.target.toLocaleString("en-AU") + "  ·  " + x.quick.range;
+  $("price").textContent = x.quick.pending
+    ? x.quick.range
+    : "AUD " + x.quick.target.toLocaleString("en-AU") + "  ·  " + x.quick.range;
   $("basis").textContent =
     "Preliminary estimate · " +
     x.quick.tax +
@@ -345,7 +346,8 @@ function delivery() {
     $("invoices").textContent = "The deposit invoice is created when the client accepts.";
   const ref = f.accepted?.ref || x.history.at(-1)?.ref;
   $("pack").replaceChildren();
-  if (x.brief.product === "FS02" && ref) {
+  const packed = ["FS02", "CUSTOM"].includes(x.brief.product);
+  if (packed && ref) {
     $("pack").append(
       link("Assembly & install guide", "/api/guide/" + id + "/" + ref),
       " · ",
@@ -360,9 +362,9 @@ function delivery() {
     $("pack").append(s);
   } else
     $("pack").textContent =
-      x.brief.product === "FS02"
+      packed
         ? "Prepare a draft quotation to generate the workshop pack."
-        : "Workshop pack is set up for F/S 02 only.";
+        : "Workshop pack is set up for F/S 02 and imported designs.";
 }
 $("check").onclick = () =>
   run(async () => {

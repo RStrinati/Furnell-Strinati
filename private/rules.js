@@ -13,6 +13,16 @@ export const SPECS = {
     shelves: limit("shelves"),
     trays: limit("trays"),
   },
+  // Imported design: overall sizes for the quotation, wide limits.
+  CUSTOM: {
+    width: [100, 12000],
+    height: [50, 4000],
+    depth: [50, 3000],
+    desktop: [0, 2000],
+    drawers: [0, 100],
+    shelves: [0, 100],
+    trays: [0, 100],
+  },
   FS01: {
     width: [600, 4800],
     height: [200, 2300],

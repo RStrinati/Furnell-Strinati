@@ -7,6 +7,10 @@ import {
   cutCSV,
   draft,
   estimateFrom,
+  cutlist,
+  importBuild,
+  importDefaults,
+  importCost,
 } from "./calculator.js";
 import { viewer } from "./view3d.js";
 const el = (id) => document.getElementById(id),
@@ -101,7 +105,9 @@ function summary() {
   const b = x.brief;
   el("productTitle").textContent = desk
     ? "F/S 02   /   Folding workstation"
-    : "F/S 01   /   Entertainment unit";
+    : custom
+      ? "Custom   /   Imported design"
+      : "F/S 01   /   Entertainment unit";
   el("jobTitle").textContent = x.id + "   /   " + x.client;
   el("jobStatus").textContent = x.test
     ? "Test project · Issue disabled"
@@ -150,7 +156,7 @@ function summary() {
   ])
     if (v) d.append(node("small", k), node("p", v));
 }
-let view;
+let view, custom;
 // A handle dragged in the 3D view (Design step only): keep the value if the
 // layout still builds, then apply it through its input like a typed value.
 function dragged(k, v) {
@@ -252,7 +258,75 @@ function draw(p, m) {
     el("viewActions").replaceChildren(node("small", "Indicative bay layout"));
   }
 }
+// Sheet layout drawing for one nested sheet.
+function sheetMap(s, p) {
+  return (
+    '<svg viewBox="0 0 ' +
+    p.sheetL +
+    " " +
+    p.sheetW +
+    '"><rect width="100%" height="100%" fill="#e1e3da"/>' +
+    s.items
+      .map(
+        (v) =>
+          '<rect x="' +
+          v.x +
+          '" y="' +
+          v.y +
+          '" width="' +
+          v.a +
+          '" height="' +
+          v.d +
+          '" fill="#e9cba7" stroke="#52483b" stroke-width="3"/><text x="' +
+          (v.x + v.a / 2) +
+          '" y="' +
+          (v.y + v.d / 2) +
+          '" text-anchor="middle" dominant-baseline="central" font-size="' +
+          Math.min(56, v.d / 2, v.a / 3) +
+          '">' +
+          v.id +
+          "</text>",
+      )
+      .join("") +
+    "</svg>"
+  );
+}
+// Imported design: the drawing area shows the nested sheets.
+function drawSheets(m, p) {
+  const grid = node("div", null, "sheets");
+  for (const s of m.sheets.slice(0, 4)) {
+    const cell = node("div");
+    cell.innerHTML = sheetMap(s, p);
+    cell.prepend(node("small", "Sheet " + s.id + " · " + s.t + " mm"));
+    grid.append(cell);
+  }
+  el("drawing").replaceChildren(grid);
+  el("viewActions").replaceChildren(
+    node(
+      "small",
+      m.parts.length +
+        " panels on " +
+        m.sheets.length +
+        " sheets" +
+        (m.sheets.length > 4 ? " · first 4 shown, all in Sheet layouts below" : ""),
+    ),
+  );
+}
 function preview() {
+  if (custom) {
+    const d = x.design?.kind === "import" ? x.design : null;
+    if (!d) {
+      el("drawing").replaceChildren(node("p", "Import a cut list in Design to see the sheet layout."));
+      el("viewActions").replaceChildren();
+      return;
+    }
+    try {
+      drawSheets(importBuild({ ...d.p, rows: d.rows }), d.p);
+    } catch (e) {
+      el("drawing").replaceChildren(node("p", e.message, "problem"));
+    }
+    return;
+  }
   const p = x.design?.p || x.initial;
   try {
     draw(p, desk ? build(p) : null);
@@ -265,6 +339,17 @@ function estimatePage() {
   preview();
   const b = x.brief,
     q = x.quick;
+  if (q.pending) {
+    panel.append(
+      node("h2", "No price yet"),
+      node(
+        "p",
+        "An imported design is priced from its cut list. Continue to Design and import the cut list (and DXF, if you have one).",
+        "flag",
+      ),
+    );
+    return;
+  }
   panel.append(
     node("small", "Preliminary estimate · AUD"),
     node("div", money(q.target), "amount"),
@@ -302,6 +387,15 @@ function estimatePage() {
       money(q.target - q.cost),
     ),
   );
+  if (custom) {
+    extra.append(
+      node(
+        "p",
+        "Quick Quote for an imported design is the saved cut list, priced from the current price list. Change allowances and items in Design.",
+      ),
+    );
+    return;
+  }
   const d = details(panel, "Compare extra costs");
   d.append(
     node(
@@ -455,7 +549,184 @@ function workshop(p, m, a) {
   plan.append(table);
 }
 
+// Design step for an imported design: cut list CSV, optional DXF,
+// allowances and price-list items, priced with the shared engine.
+function importPage() {
+  const saved = x.design?.kind === "import" ? x.design : null,
+    imp = {
+      source: saved?.source || "",
+      rows: saved ? structuredClone(saved.rows) : [],
+      columns: null,
+      dxf: saved?.dxf || null,
+      dxfText: null,
+      dxfName: null,
+      p: saved ? structuredClone(saved.p) : importDefaults(x.rates),
+    };
+  imp.p.items ??= [];
+  stock = fsParse(x.csv);
+  const output = node("div"),
+    error = node("div"),
+    dxfInfo = node("p"),
+    fail = (text) => error.replaceChildren(node("p", text, "problem"));
+  panel.append(
+    node("h2", "Imported design"),
+    node(
+      "p",
+      "Export the cut list from OpenCutList, Fusion or a spreadsheet as CSV in millimetres, with a heading row: Name, Count, Length, Width, Thickness, Material. Length is taken as the grain direction. Add the DXF the CNC shop should cut, if you have one.",
+    ),
+  );
+  const csvInput = Object.assign(node("input"), { type: "file", accept: ".csv,.txt,text/csv" }),
+    dxfInput = Object.assign(node("input"), { type: "file", accept: ".dxf" }),
+    files = node("div", null, "inputs"),
+    csvLabel = node("label", "Cut list · CSV"),
+    dxfLabel = node("label", "Cutter DXF · optional");
+  csvLabel.append(csvInput);
+  dxfLabel.append(dxfInput);
+  files.append(csvLabel, dxfLabel);
+  panel.append(files, dxfInfo);
+  csvInput.onchange = async () => {
+    const f = csvInput.files[0];
+    if (!f) return;
+    try {
+      if (f.size > 500000) throw Error("The cut list is over 500 KB. Check you exported the CSV.");
+      const r = cutlist(await f.text());
+      Object.assign(imp, { rows: r.rows, columns: r.columns, source: f.name.slice(0, 200) });
+      dirty = true;
+      refresh();
+    } catch (e) {
+      fail(e.message);
+    }
+  };
+  dxfInput.onchange = async () => {
+    const f = dxfInput.files[0];
+    if (!f) return;
+    if (f.size > 1900000) return fail("The DXF is over 1.9 MB. Simplify it or split the job.");
+    const text = await f.text();
+    if (!/\bENTITIES\b/.test(text) || text.includes("\0"))
+      return fail("This is not an ASCII DXF. Save it as ASCII DXF (R12 or later) and try again.");
+    Object.assign(imp, { dxfText: text, dxfName: f.name, dxf: null });
+    dirty = true;
+    refresh();
+  };
+  const range = (k) => specs.find((s) => s[0] === k).slice(3, 5);
+  const allow = details(panel, "Sheet stock, labour & margin", true);
+  inputs(
+    allow,
+    [
+      ["sheetL", "Sheet length (mm)", ...range("sheetL")],
+      ["sheetW", "Sheet width (mm)", ...range("sheetW")],
+      ["kerf", "Saw kerf (mm)", ...range("kerf"), 0.1],
+      ["trim", "Edge trim (mm)", ...range("trim")],
+      ["design", "Design hours", ...range("design"), 0.25],
+      ["shop", "Workshop hours", ...range("shop"), 0.25],
+      ["install", "Install person-hours", ...range("install"), 0.25],
+      ["risk", "Contingency %", ...range("risk"), 0.1],
+      ["margin", "Gross margin %", ...range("margin"), 0.1],
+      ["extra", "Other costs (AUD)", 0, 1000000, 0.01],
+    ],
+    imp.p,
+    () => {
+      dirty = true;
+      refresh();
+    },
+  );
+  const items = details(panel, "Hardware & price-list items", true),
+    codes = [...stock.keys()].filter(
+      (c) => !/^PLY/.test(c) && !["CUT", "DELIVERY", "FINISH", "DESIGN", "SHOP", "INSTALL", "OVERHEAD"].includes(c),
+    ),
+    add = btn("Add item", () => {
+      imp.p.items.push({ code: codes[0], qty: 1 });
+      dirty = true;
+      itemRows();
+      refresh();
+    });
+  add.disabled = !codes.length;
+  items.append(add);
+  function itemRows() {
+    for (const n of items.querySelectorAll(".item")) n.remove();
+    imp.p.items.forEach((it, i) => {
+      const row = node("div", null, "item line"),
+        pick = node("select"),
+        qty = Object.assign(node("input"), { type: "number", min: 0, max: 10000, step: 1, value: it.qty });
+      for (const c of codes) pick.add(new Option(c + (stock.get(c).n ? " · " + stock.get(c).n : ""), c));
+      pick.value = it.code;
+      pick.onchange = () => {
+        it.code = pick.value;
+        dirty = true;
+        refresh();
+      };
+      qty.oninput = () => {
+        it.qty = qty.valueAsNumber || 0;
+        dirty = true;
+        refresh();
+      };
+      row.append(
+        pick,
+        qty,
+        btn("Remove", () => {
+          imp.p.items.splice(i, 1);
+          dirty = true;
+          itemRows();
+          refresh();
+        }),
+      );
+      items.insertBefore(row, add);
+    });
+  }
+  itemRows();
+  panel.append(error, output);
+  const labels = { name: "name", qty: "quantity", a: "length (grain)", d: "width", t: "thickness", material: "material" };
+  function refresh() {
+    output.replaceChildren();
+    error.replaceChildren();
+    model = null;
+    next.disabled = true;
+    extra.replaceChildren();
+    message("");
+    el("workState").textContent = dirty ? "Unsaved design" : saved ? "Saved design" : "No cut list yet";
+    dxfInfo.textContent = imp.dxfText
+      ? "DXF " + imp.dxfName + " · " + Math.round(imp.dxfText.length / 1024) + " KB · stored when you save"
+      : imp.dxf
+        ? "DXF " + imp.dxf.name + " · " + Math.round(imp.dxf.size / 1024) + " KB · stored in Studio"
+        : "No DXF: the CNC file will be Studio's nested sheet layout of the cut list.";
+    if (!imp.rows.length) {
+      el("drawing").replaceChildren(node("p", "Import a cut list to see the sheet layout and price."));
+      el("viewActions").replaceChildren();
+      return;
+    }
+    try {
+      validateInputs();
+      const m = importBuild({ ...imp.p, rows: imp.rows }),
+        a = importCost(imp.p, m, stock);
+      drawSheets(m, imp.p);
+      output.append(
+        line("Cut list", imp.source + " · " + imp.rows.length + " rows"),
+        ...(imp.columns
+          ? [node("p", "Columns used: " + Object.entries(imp.columns).map(([k, v]) => labels[k] + " ← " + v).join(" · "))]
+          : []),
+        line("Panel layout", m.parts.length + " panels · " + m.sheets.length + " sheets"),
+        line("Cost incl. contingency", money(a.loaded)),
+        line("Design price before GST", money(a.price)),
+      );
+      if (a.sample) output.append(node("p", "Sample costs · For pricing only. Do not cut.", "flag"));
+      workshop(imp.p, m, a);
+      model = {
+        kind: "import",
+        source: imp.source,
+        rows: imp.rows,
+        p: imp.p,
+        dxf: imp.dxf,
+        ...(imp.dxfText ? { dxfText: imp.dxfText, dxfName: imp.dxfName } : {}),
+      };
+      next.disabled = false;
+    } catch (e) {
+      fail(e.message);
+    }
+  }
+  refresh();
+}
 function designPage() {
+  if (custom) return importPage();
   if (!desk) {
     preview();
     panel.append(
@@ -661,7 +932,8 @@ function reviewPage() {
   preview();
   const d = x.design,
     q = x.quick,
-    amount = desk ? d.cost.price : q.target,
+    priced = desk || custom,
+    amount = priced ? d.cost.price : q.target,
     tax = Math.round(amount * x.rates.gst * 100) / 100;
   const history = x.history,
     latest = history.at(-1);
@@ -670,12 +942,12 @@ function reviewPage() {
     node("div", money(Math.round(amount * 100) / 100 + tax), "amount"),
     line("Quick Quote before GST", money(q.target)),
     line(
-      desk ? "Saved design before GST" : "Estimate before GST",
+      priced ? "Saved design before GST" : "Estimate before GST",
       money(amount),
     ),
     line("GST", money(tax)),
   );
-  if (desk)
+  if (priced)
     panel.append(
       line(
         "Material take-off",
@@ -685,7 +957,7 @@ function reviewPage() {
   panel.append(
     node(
       "p",
-      desk
+      priced
         ? "The draft uses the saved design and current supplier rates."
         : "The draft uses the preliminary allowance. Detailed cabinet costs still need review.",
     ),
@@ -693,7 +965,7 @@ function reviewPage() {
   const flags = [
     x.test && "Test project",
     !x.brief.verified && "Provisional measurements",
-    (!desk || d.cost?.sample || x.rates.approved !== 1) && "Unverified rates",
+    (!priced || d.cost?.sample || x.rates.approved !== 1) && "Unverified rates",
     x.rates.identity !== 1 && "Business details unconfirmed",
   ].filter(Boolean);
   if (flags.length)
@@ -796,6 +1068,7 @@ function open(target) {
   }
   if (!x?.brief) return;
   desk = x.brief.product === "FS02";
+  custom = x.brief.product === "CUSTOM";
   closed = false;
   notice("");
   if (!dialog.open) dialog.showModal();
@@ -855,7 +1128,7 @@ next.onclick = async () => {
   el("workspace").inert = true;
   try {
     if (step === "design") {
-      const data = desk ? model : frame.contentWindow.studioSave();
+      const data = desk || custom ? model : frame.contentWindow.studioSave();
       if (!data) throw Error("Resolve the layout warning before saving.");
       await change("design", { model: data });
       show("review");

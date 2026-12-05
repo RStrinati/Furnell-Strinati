@@ -6,7 +6,8 @@ import { check } from "./auth.mjs";
 // Rows keep the sheet layout so the rest of Studio reads them unchanged:
 //   project: [id, version, brief, design, updated, flow]  (JSON text cells)
 //   quote:   [ref, rev, id, client, issued, status, ...]   (record() order)
-const LIMIT = 1_000_000;
+const LIMIT = 1_000_000,
+  FILE_LIMIT = 1_900_000;
 export function records(storage) {
   const sql = storage.sql,
     rows = (q, ...b) => [...sql.exec(q, ...b)];
@@ -17,6 +18,9 @@ export function records(storage) {
     "CREATE TABLE IF NOT EXISTS quote (ref TEXT PRIMARY KEY, id TEXT NOT NULL, rev INTEGER NOT NULL, cells TEXT NOT NULL, mirrored INTEGER NOT NULL DEFAULT 0)",
   );
   sql.exec("CREATE TABLE IF NOT EXISTS imported (id TEXT PRIMARY KEY, at TEXT NOT NULL)");
+  // Uploaded files (customer DXFs), stored once by SHA-256 so a frozen
+  // quotation keeps pointing at exactly the file it was priced with.
+  sql.exec("CREATE TABLE IF NOT EXISTS file (hash TEXT PRIMARY KEY, name TEXT NOT NULL, body TEXT NOT NULL, at TEXT NOT NULL)");
   const text = (v) => (v == null || v === "" ? null : String(v));
   const asRow = (p) => p && [p.id, p.version, p.brief ?? "", p.design ?? "", p.updated ?? "", p.flow ?? ""];
   const one = (id) => rows("SELECT * FROM project WHERE id = ?", id)[0];
@@ -91,6 +95,11 @@ export function records(storage) {
         quotes: rows("SELECT cells FROM quote WHERE id = ? AND mirrored = 0 ORDER BY rev", id).map((r) => JSON.parse(r.cells)),
       };
     },
+    putFile(hash, name, body) {
+      check(body.length <= FILE_LIMIT, "DXF too large (1.9 MB at most)", 413);
+      sql.exec("INSERT OR IGNORE INTO file (hash, name, body, at) VALUES (?, ?, ?, ?)", hash, name, body, new Date().toISOString());
+    },
+    file: (hash) => rows("SELECT name, body FROM file WHERE hash = ?", hash)[0] || null,
     mirrored(id, refs) {
       sql.exec("UPDATE project SET mirrored = 1, stage = NULL WHERE id = ?", id);
       for (const ref of refs) sql.exec("UPDATE quote SET mirrored = 1 WHERE ref = ?", ref);

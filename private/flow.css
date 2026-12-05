@@ -391,3 +391,22 @@ body:has(#editor[open]) {
 #drawing canvas {
   height: clamp(240px, 42vh, 480px);
 }
+
+#drawing .sheets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+#drawing .sheets svg {
+  height: auto;
+}
+#decision .item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+#decision .item input {
+  width: 90px;
+}

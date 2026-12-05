@@ -52,6 +52,11 @@ function build(p){
  if(F+60>HC-36||L-36<30||C-42<100)throw Error('Check the opening and flap dimensions. The centre box must be at least the flap depth + 96 mm tall.');
  if(p.desktop&&(p.drop||0)>p.desktop-36-100)throw Error('The side bays would come within 100 mm of the floor. Reduce the drop.');
  {const v=parts.find(v=>v.name==='Worktop flap'),s=worktop(p,v.a,v.d);if(s.features)v.shape=s}
+ return nest(parts,p)
+}
+// Guillotine nesting by thickness, largest first, A (along grain) along the sheet length. Uses p.sheetL, sheetW, kerf, trim.
+function nest(parts,p){
+ const K=p.kerf,M=p.trim,sheets=[];
  for(const v of [...parts].sort((a,b)=>b.a*b.d-a.a*a.d)){
  const maxA=p.sheetL-2*M,maxD=p.sheetW-2*M;
  if(v.a>maxA||v.d>maxD)throw Error(v.name+' exceeds usable stock with trim and grain. Resize or confirm a larger sheet.');
@@ -100,6 +105,62 @@ function defaults(b,r={}){
 }
 function cutCSV(m,ref,released){
  return [(released?'RELEASED FOR MANUFACTURE':'RFQ ONLY - DO NOT CUT')+',Sheet,Part ID,Part,Plywood mm,Qty,A along grain mm,B mm,X mm,Y mm,Edge treatment',...m.parts.map(v=>[ref,v.sheet,v.id,v.name,v.t,1,v.a,v.d,v.x,v.y,v.shape?'Raw edges; CNC profile: '+v.shape.note:'Raw edges'].join(','))].join('\r\n')
+}
+// Custom (imported) jobs. A cut list exported from OpenCutList, Fusion or a spreadsheet: one heading row, then one row per part
+// (quantity, length along grain, width, thickness, in millimetres). Comma, semicolon or tab separated. Returns the rows and the columns used.
+function cutlist(text){
+ const raw=String(text).replace(/^﻿/,'').replace(/\r\n?/g,'\n'),first=raw.split('\n').find(l=>l.trim())||'';
+ const sep=[';','\t',','].map(s=>[s,first.split(s).length]).sort((a,b)=>b[1]-a[1])[0][0];
+ const lines=[];let row=[],v='',q=false;
+ for(let i=0;i<raw.length;i++){const c=raw[i];if(c==='"'){if(q&&raw[i+1]==='"'){v+='"';i++}else q=!q}else if(!q&&(c===sep||c==='\n')){row.push(v.trim());v='';if(c==='\n'){lines.push(row);row=[]}}else v+=c}
+ if(q)throw Error('Unclosed quote in the cut list.');row.push(v.trim());lines.push(row);
+ const rows=lines.filter(r=>r.some(Boolean)),at=rows.findIndex(r=>r.some(c=>/length/i.test(c))&&r.some(c=>/width/i.test(c)));
+ if(at<0)throw Error('No heading row with Length and Width columns. Export the cut list as CSV with headings.');
+ const head=rows[at].map(h=>h.toLowerCase().replace(/\(.*?\)|\[.*?\]/g,'').trim()),col=(...res)=>{for(const re of res){const i=head.findIndex(h=>re.test(h));if(i>=0)return i}return -1};
+ const c={name:col(/^(name|part|part name|description|component)$/,/name/),qty:col(/^(count|qty|quantity)$/,/count|qty|quantity/),
+  a:col(/^length$/,/^(final|bbox|finished) length$/,/cutting length/,/length/),d:col(/^width$/,/^(final|bbox|finished) width$/,/cutting width/,/width/),
+  t:col(/^thickness$/,/^(final|bbox|finished) thickness$/,/cutting thickness/,/thickness|^thk$/),material:col(/^material( name)?$/,/material/)};
+ if(c.t<0)throw Error('No Thickness column in the cut list.');
+ const comma=sep!==',',num=(s,what,n)=>{const t=String(s??'').trim();
+  if(/(\d|\s)(in|inch|ft|")$/i.test(t)||/\d\s*(m|cm)$/i.test(t))throw Error('Row '+n+': '+what+' "'+t+'" is not in millimetres. Export the cut list in mm.');
+  const x=Number((comma?t.replace(',','.'):t).replace(/\s*mm$/i,'').replace(/[^\d.\-]/g,''));if(!t||!Number.isFinite(x))throw Error('Row '+n+': check '+what+' "'+t+'".');return Math.round(x*10)/10};
+ const out=[];
+ rows.slice(at+1).forEach((r,i)=>{const n=at+i+2;if(!r[c.a]&&!r[c.d])return;
+  out.push({name:String((c.name>=0&&r[c.name])||'Part '+(out.length+1)).slice(0,120),qty:c.qty<0?1:num(r[c.qty],'quantity',n),
+   a:num(r[c.a],'length',n),d:num(r[c.d],'width',n),t:num(r[c.t],'thickness',n),material:c.material<0?'':String(r[c.material]||'').slice(0,80)})});
+ if(!out.length)throw Error('The cut list has no parts.');
+ return {rows:out,columns:Object.fromEntries(Object.entries(c).filter(([,i])=>i>=0).map(([k,i])=>[k,rows[at][i]]))}
+}
+// Parts and sheet layout for an imported cut list. c: { rows, sheetL, sheetW, kerf, trim }.
+function importBuild(c){
+ const parts=[];
+ for(const r of c.rows){
+  if(!Number.isInteger(r.qty)||r.qty<1||r.qty>200)throw Error('Check the quantity for '+r.name+' (1–200).');
+  if(!(r.a>0&&r.d>0&&r.t>0&&r.a<=6000&&r.d<=3000&&r.t<=100))throw Error('Check the sizes for '+r.name+'.');
+  for(let j=0;j<r.qty;j++)parts.push({id:'P'+String(parts.length+1).padStart(2,'0'),name:r.name,a:r.a,d:r.d,t:r.t,material:r.material})}
+ if(parts.length>600)throw Error('More than 600 parts. Split the job.');
+ return nest(parts,c)
+}
+// Starting allowances for an imported job: sheet stock and cutting from the field table, labour and margin from Studio Rates.
+function importDefaults(r={}){
+ const p=Object.fromEntries(fields.map(([k,,v])=>[k,v])),num=v=>typeof v==='number'&&Number.isFinite(v),pct=(v,d)=>num(v)?Math.round(v*10000)/100:d;
+ return {sheetL:p.sheetL,sheetW:p.sheetW,kerf:p.kerf,trim:p.trim,design:num(r.design)?r.design:p.design,shop:num(r.shop)?r.shop:p.shop,install:num(r.install)?r.install:p.install,risk:pct(r.risk,p.risk),margin:pct(r.margin,p.margin),extra:0,items:[]}
+}
+// Price an imported job: sheets by thickness (PLY<t>), cutting, delivery, finish, chosen price-list items, labour, overhead.
+function importCost(c,m,rates){
+ let items=[],sample=false;
+ function line(code,qty,unit,t){
+  if(!qty)return;const r=rates.get(code);
+  if(!r||(unit&&r.u!==unit)||!Number.isFinite(r.price))throw Error('Check cost and unit for '+code+(t?' ('+t+' mm parts need a '+code+' row in Prices)':''));
+  if(t&&(r.h!==t||r.l!==c.sheetL||r.w!==c.sheetW))throw Error('Match '+code+' dimensions to the selected stock.');
+  if(!r.ok)sample=true;items.push({code,qty,amount:Math.round(qty*r.price*100)/100})}
+ for(const t of [...new Set(m.sheets.map(s=>s.t))].sort((a,b)=>b-a))line('PLY'+String(t).padStart(2,'0'),m.sheets.filter(s=>s.t===t).length,'sheet',t);
+ line('CUT',1,'job');line('DELIVERY',1,'job');line('FINISH',1,'job');
+ for(const i of c.items||[])line(i.code,i.qty);
+ line('DESIGN',c.design,'hour');line('SHOP',c.shop,'hour');line('INSTALL',c.install,'hour');line('OVERHEAD',1,'job');
+ if(+c.extra>0)items.push({code:'EXTRA',qty:1,amount:Math.round(c.extra*100)/100});
+ const base=items.reduce((a,b)=>a+b.amount,0),loaded=base*(1+c.risk/100);
+ return {items,base,loaded,price:loaded/(1-c.margin/100),sample}
 }
 function fsParse(raw){
  const lines=[];let row=[],v='',q=false;

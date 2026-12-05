@@ -7,6 +7,8 @@ import {
   fsParse,
   estimateFrom,
   defaults,
+  importBuild,
+  importCost,
 } from "../dist/engines.mjs";
 import { SPECS, briefProblems } from "../dist/rules.js";
 // One FS02 product specification, shared with the call sheet (rules.js).
@@ -80,11 +82,93 @@ export function study(b, p0, stock) {
     cost: a,
   };
 }
-export function estimate(b, rates, stock) {
+// Imported design (product CUSTOM): cut list rows, allowances, chosen
+// price-list items and an optional stored DXF. Always re-priced here from
+// the current price list, the same way study() re-prices an F/S 02 design.
+const range = (k) => fields.find((f) => f[0] === k).slice(3, 5);
+const inRange = (v, [min, max]) => Number.isFinite(v) && v >= min && v <= max;
+export function importStudy(b, d, stock) {
+  check(d && typeof d === "object" && d.kind === "import", "Import a cut list first");
+  const rows = d.rows,
+    c = d.p;
+  check(Array.isArray(rows) && rows.length >= 1 && rows.length <= 300, "Import a cut list of 1–300 rows");
+  for (const r of rows)
+    check(
+      r &&
+        typeof r.name === "string" &&
+        r.name.length <= 120 &&
+        (r.material == null || (typeof r.material === "string" && r.material.length <= 80)) &&
+        [r.a, r.d, r.t].every(Number.isFinite) &&
+        Number.isInteger(r.qty),
+      "Check the imported parts",
+    );
+  check(typeof d.source === "string" && d.source.length <= 200, "Check the cut list name");
+  check(
+    d.dxf == null ||
+      (/^[0-9a-f]{64}$/.test(d.dxf.hash) &&
+        typeof d.dxf.name === "string" &&
+        d.dxf.name.length <= 200 &&
+        Number.isInteger(d.dxf.size)),
+    "Check the DXF",
+  );
+  check(c && typeof c === "object", "Invalid design");
+  for (const k of ["sheetL", "sheetW", "kerf", "trim", "design", "shop", "install", "risk", "margin"])
+    check(inRange(c[k], range(k)), "Check " + fields.find((f) => f[0] === k)[1]);
+  check(inRange(c.extra, [0, 1e6]), "Check the extra allowance");
+  const items = c.items ?? [];
+  check(
+    Array.isArray(items) &&
+      items.length <= 30 &&
+      items.every((i) => /^[A-Z][A-Z0-9_-]{0,30}$/.test(i?.code) && inRange(i.qty, [0, 10000])),
+    "Check the price-list items",
+  );
+  const p = {
+    ...Object.fromEntries(
+      ["sheetL", "sheetW", "kerf", "trim", "design", "shop", "install", "risk", "margin", "extra"].map((k) => [k, c[k]]),
+    ),
+    items: items.map((i) => ({ code: i.code, qty: i.qty })),
+  };
+  const clean = rows.map((r) => ({ name: r.name, qty: r.qty, a: r.a, d: r.d, t: r.t, material: r.material || "" }));
+  let m, a;
+  try {
+    m = importBuild({ ...p, rows: clean });
+    a = importCost(p, m, fsParse(csv(stock)));
+  } catch (e) {
+    check(false, e.message);
+  }
+  return {
+    kind: "import",
+    source: d.source,
+    rows: clean,
+    dxf: d.dxf ? { hash: d.dxf.hash, name: d.dxf.name, size: d.dxf.size } : null,
+    p,
+    panels: m.parts.length,
+    sheets: m.sheets.map((s) => s.t),
+    cost: a,
+  };
+}
+export function estimate(b, rates, stock, design) {
   check(
     rates.margin >= 0 && rates.margin < 1 && rates.risk >= 0,
     "Check Studio Rates",
   );
+  if (b.product === "CUSTOM") {
+    // No standard layout to price: the imported cut list is the estimate.
+    if (design?.kind === "import")
+      return { ...estimateFrom(importStudy(b, design, stock).cost, rates.gst || 0), p: null };
+    return {
+      cost: 0,
+      target: 0,
+      labour: 0,
+      overhead: 0,
+      supply: 0,
+      sample: true,
+      pending: true,
+      range: "Import a cut list in Design to price this job",
+      tax: rates.gst ? "including GST" : "no GST added",
+      p: null,
+    };
+  }
   if (b.product === "FS02") {
     // Quick Quote prices the default layout from the same price list and
     // sheet nesting as Design, so the two can only differ by design changes.
