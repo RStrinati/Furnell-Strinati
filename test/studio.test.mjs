@@ -284,6 +284,25 @@ test("anonymous, tampered, wrong audience, issuer, identity and expired JWT are 
     });
   }
   assert.equal(await founder(await req(), env), owner);
+  const signed = (await req()).headers.get("Cf-Access-Jwt-Assertion");
+  const cookieRequest = new Request(origin + "/", {
+    headers: { Cookie: "CF_Authorization=" + signed },
+  });
+  assert.equal(await founder(cookieRequest, env), owner);
+  assert.equal(
+    await founder(
+      new Request(origin + "/", {
+        headers: { Cookie: "CF_Authorization=" + signed + "bad" },
+      }),
+      env,
+    ),
+    undefined,
+  );
+  const page = await worker.fetch(cookieRequest, {
+    ...env,
+    ASSETS: { fetch: (url) => new Response(url) },
+  });
+  assert.equal(await page.text(), origin + "/home.html");
   for (const r of [
     new Request(origin + "/api/jobs"),
     await req({}, true),

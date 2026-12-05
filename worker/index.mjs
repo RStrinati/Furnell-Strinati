@@ -59,8 +59,14 @@ export default {
   async fetch(r, e) {
     const u = new URL(r.url),
       p = u.pathname;
-    const user = u.origin === origin && (await founder(r, e));
-    if (!user) return secure(new Response("Access denied", { status: 403 }));
+    const diagnostic = { step: "hostname" };
+    const user = u.origin === origin && (await founder(r, e, diagnostic));
+    if (!user)
+      return secure(
+        new Response("Studio sign-in failed. Check: " + diagnostic.step, {
+          status: 403,
+        }),
+      );
     if (p.startsWith("/api/") || p.startsWith("/auth/")) {
       const read =
         /^\/(auth\/google(\/callback)?|api\/(jobs|project\/K-\d+|(pdf|estimate)\/K-\d+\/K-\d+-R\d+))$/.test(

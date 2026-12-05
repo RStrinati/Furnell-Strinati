@@ -3,8 +3,14 @@ export const owner = "strinatidesign@gmail.com";
 const issuer = "https://muddy-glade-0d08.cloudflareaccess.com";
 const utf = new TextEncoder(),
   decode = (s) =>
-    Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) =>
-      c.charCodeAt(0),
+    Uint8Array.from(
+      atob(
+        s
+          .replaceAll("-", "+")
+          .replaceAll("_", "/")
+          .padEnd(Math.ceil(s.length / 4) * 4, "="),
+      ),
+      (c) => c.charCodeAt(0),
     );
 const encode = (b) =>
   btoa(String.fromCharCode(...new Uint8Array(b)))
@@ -14,20 +20,29 @@ const encode = (b) =>
 const json = (s) => JSON.parse(new TextDecoder().decode(decode(s)));
 let keys,
   until = 0;
-export async function founder(request, env) {
+export async function founder(request, env, diagnostic = {}) {
   try {
-    const parts = request.headers.get("Cf-Access-Jwt-Assertion").split(".");
+    diagnostic.step = "assertion";
+    const jwt =
+      request.headers.get("Cf-Access-Jwt-Assertion") ||
+      request.headers
+        .get("Cookie")
+        ?.match(/(?:^|;\s*)CF_Authorization=([\w.-]+)/)?.[1];
+    if (!jwt) return;
+    const parts = jwt.split(".");
     if (parts.length !== 3 || !env.ACCESS_AUD) return;
+    diagnostic.step = "format";
     const [a, b, c] = parts,
       h = json(a),
       p = json(b),
       now = Date.now() / 1000;
+    diagnostic.step = "issuer";
+    if (h.alg !== "RS256" || !h.kid || p.iss !== issuer) return;
+    diagnostic.step = "audience";
+    if (![p.aud].flat().includes(env.ACCESS_AUD)) return;
+    diagnostic.step = "session";
     if (
-      h.alg !== "RS256" ||
-      !h.kid ||
-      p.iss !== issuer ||
       p.type !== "app" ||
-      ![p.aud].flat().includes(env.ACCESS_AUD) ||
       !Number.isFinite(p.exp) ||
       p.exp <= now ||
       p.nbf > now ||
@@ -36,14 +51,16 @@ export async function founder(request, env) {
       ![owner, "patrick.furnell@hotmail.co.uk"].includes(p.email)
     )
       return;
-    if (now >= until) {
+    diagnostic.step = "certificates";
+    if (now >= until || !keys?.some((k) => k.kid === h.kid)) {
       keys = (
         await (
-          await fetch(issuer + "/cdn-cgi/access/certs", { redirect: "error" })
+          await fetch(issuer + "/cdn-cgi/access/certs", { redirect: "manual" })
         ).json()
       ).keys;
       until = now + 300;
     }
+    diagnostic.step = "key";
     const key = await crypto.subtle.importKey(
       "jwk",
       keys.find((k) => k.kid === h.kid),
@@ -51,6 +68,7 @@ export async function founder(request, env) {
       false,
       ["verify"],
     );
+    diagnostic.step = "signature";
     if (
       await crypto.subtle.verify(
         "RSASSA-PKCS1-v1_5",
@@ -197,7 +215,7 @@ export async function google(storage, e, req, email) {
   return async (path, method = "GET", data, headers = {}) => {
     const res = await fetch("https://www.googleapis.com/" + path, {
       method,
-      redirect: "error",
+      redirect: "manual",
       headers: {
         Authorization: "Bearer " + t.access_token,
         "Content-Type": "application/json",
