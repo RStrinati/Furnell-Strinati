@@ -1,5 +1,38 @@
 import { check } from "./auth.mjs";
-import { price, fields, build, cost, fsParse } from "../dist/engines.mjs";
+import {
+  price,
+  fields,
+  build,
+  cost,
+  fsParse,
+  estimateFrom,
+} from "../dist/engines.mjs";
+const limit = (k) => fields.find((f) => f[0] === k).slice(3, 5);
+// One FS02 product specification. The brief, Quick Quote and Design all
+// read their limits from the engine's field table.
+export const FS02 = {
+  width: [1600, 2800],
+  height: limit("height"),
+  depth: limit("wing"),
+  desktop: limit("desktop"),
+  drawers: limit("drawers"),
+  shelves: limit("shelves"),
+  trays: limit("trays"),
+};
+const r2 = (v) => Math.round(v * 100) / 100;
+// Saved designs from before the sheet keys were renamed.
+export function migrate(p, b) {
+  if (!p) return p;
+  const q = { ...p };
+  if (q.sheetL == null && q.length != null) {
+    q.sheetL = q.length;
+    q.sheetW = q.width;
+  }
+  delete q.length;
+  delete q.width;
+  if (q.desktop == null && b) q.desktop = b.desktop;
+  return q;
+}
 export const csv = (rows) =>
   rows
     .map((row) =>
@@ -14,20 +47,23 @@ export function validate(b) {
       ["FS02", "FS01"].includes(b.product) &&
       typeof b.verified === "boolean",
   );
-  for (const [k, min, max] of [
-    [
-      "width",
-      b.product === "FS02" ? 1600 : 600,
-      b.product === "FS02" ? 2800 : 4800,
-    ],
-    ["height", 200, 2300],
-    ["depth", 180, 750],
-    ["desktop", 0, 1500],
-    ["drawers", 0, 8],
-    ["shelves", 0, 10],
-    ["trays", 0, 8],
-  ]) {
-    check(Number.isInteger(b[k]) && b[k] >= min && b[k] <= max, "Check " + k);
+  const spec =
+    b.product === "FS02"
+      ? FS02
+      : {
+          width: [600, 4800],
+          height: [200, 2300],
+          depth: [180, 750],
+          desktop: [0, 1500],
+          drawers: [0, 8],
+          shelves: [0, 10],
+          trays: [0, 8],
+        };
+  for (const [k, [min, max]] of Object.entries(spec)) {
+    check(
+      Number.isInteger(b[k]) && b[k] >= min && b[k] <= max,
+      "Check " + k + ": " + min + "–" + max + (/^(drawers|shelves|trays)$/.test(k) ? "" : " mm"),
+    );
   }
   for (const k of [
     "material",
@@ -45,10 +81,14 @@ export function validate(b) {
   );
   return b;
 }
-export function initial(b) {
+// Default layout for a brief. Labour, contingency and margin come from the
+// Studio Rates sheet when present, so pricing is managed in one place.
+export function initial(b, rates = {}) {
   const p = Object.fromEntries(fields.map(([k, label, v]) => [k, v]));
   const centre = Math.min(1180, Math.round((b.width * 6) / 11)),
-    right = Math.round((b.width * 3) / 11);
+    right = Math.round((b.width * 3) / 11),
+    num = (v) => typeof v === "number" && Number.isFinite(v),
+    pct = (v, d) => (num(v) ? Math.round(v * 10000) / 100 : d);
   return {
     ...p,
     left: b.width - centre - right,
@@ -62,9 +102,16 @@ export function initial(b) {
     drawers: b.drawers,
     desktop: b.desktop,
     led: b.led,
+    design: num(rates.design) ? rates.design : p.design,
+    shop: num(rates.shop) ? rates.shop + b.drawers : p.shop,
+    install: num(rates.install) ? rates.install : p.install,
+    risk: pct(rates.risk, p.risk),
+    margin: pct(rates.margin, p.margin),
   };
 }
-export function study(b, p, stock) {
+export function study(b, p0, stock) {
+  const p = migrate(p0, b);
+  check(p && typeof p === "object", "Invalid design");
   for (const [k, label, , min, max] of fields)
     check(
       Number.isFinite(p[k]) && p[k] >= min && p[k] <= max,
@@ -76,7 +123,8 @@ export function study(b, p, stock) {
       p.wing === b.depth &&
       p.drawers === b.drawers &&
       p.trays === b.trays &&
-      p.shelves === b.shelves,
+      p.shelves === b.shelves &&
+      p.desktop === b.desktop,
     "Update the brief first to change principal dimensions or quantities",
   );
   let m, a;
@@ -93,7 +141,26 @@ export function study(b, p, stock) {
     cost: a,
   };
 }
-export function estimate(b, rates) {
+export function estimate(b, rates, stock) {
+  check(
+    rates.margin >= 0 && rates.margin < 1 && rates.risk >= 0,
+    "Check Studio Rates",
+  );
+  if (b.product === "FS02") {
+    // Quick Quote prices the default layout from the same price list and
+    // sheet nesting as Design, so the two can only differ by design changes.
+    check(stock, "Price list unavailable");
+    const p = initial(b, rates);
+    let a;
+    try {
+      a = cost(p, build(p), fsParse(csv(stock)), "stock");
+    } catch (e) {
+      check(false, e.message);
+    }
+    const q = estimateFrom(a, rates.gst || 0);
+    check(Number.isFinite(q.target) && q.target > 0, "Review missing rates");
+    return { ...q, p };
+  }
   const p = {
     product: b.product === "FS02" ? "Custom workdesk" : "Entertainment unit",
     width: b.width,
@@ -107,10 +174,6 @@ export function estimate(b, rates) {
     site: 0,
     extra: 0,
   };
-  check(
-    rates.margin >= 0 && rates.margin < 1 && rates.risk >= 0,
-    "Check Studio Rates",
-  );
   let a;
   try {
     a = price(p, rates);

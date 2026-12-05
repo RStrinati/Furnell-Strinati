@@ -1,14 +1,60 @@
 import { check, origin } from "./auth.mjs";
-export function pdf(s, issued = false) {
-  const { ref, client, brief: b, amount, gst, date } = s;
+function writer() {
   let stream = "0.14 0.19 0.16 rg 40 730 515 3 re f\n";
-  const line = (y, t, size = 12) => {
+  const line = (y, t, size = 12, x = 42) => {
     const safe = String(t)
       .normalize("NFKD")
       .replace(/[^ -~]/g, " ")
       .replace(/[()\\]/g, "\\$&");
-    stream += "BT /F " + size + " Tf 42 " + y + " Td (" + safe + ") Tj ET\n";
+    stream += "BT /F " + size + " Tf " + x + " " + y + " Td (" + safe + ") Tj ET\n";
   };
+  return { line, done: () => finish(stream) };
+}
+const money = (v) =>
+  "AUD " + (+v).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const business = (r = {}) =>
+  [r.business || "Furnell Strinati", r.abn ? "ABN " + r.abn : "", "St Kilda, Melbourne"]
+    .filter(Boolean)
+    .join("    /    ");
+export function invoicePdf(v, s, test) {
+  const { line, done } = writer(),
+    r = s.rates || {};
+  line(768, "F/S     FURNELL STRINATI", 22);
+  line(745, business(r), 10);
+  line(700, test ? "TEST INVOICE   /   NOT FOR PAYMENT" : r.gst ? "TAX INVOICE" : "INVOICE", 16);
+  line(667, v.no + "     |     Issued " + v.date + "     |     Due " + v.due);
+  line(621, String(s.client).slice(0, 53), 16);
+  line(585, "Re: quotation " + v.ref + "   /   F/S 02 Wall-mounted folding workstation");
+  line(
+    540,
+    v.kind === "Deposit"
+      ? "Deposit on acceptance of quotation " + v.ref
+      : "Balance on installation of quotation " + v.ref,
+    14,
+  );
+  line(515, "Quoted total " + money(s.amount + s.gst));
+  line(470, "Amount before GST", 12);
+  line(470, money(v.amount), 12, 380);
+  line(450, r.gst ? "GST" : "GST (not registered)", 12);
+  line(450, money(v.gst), 12, 380);
+  line(420, "Total due", 16);
+  line(420, money(v.total), 16, 380);
+  line(
+    350,
+    r.bank_account
+      ? "Pay to " + (r.bank_name || "Furnell Strinati") + "   BSB " + r.bank_bsb + "   Account " + r.bank_account
+      : "Payment details to be confirmed.",
+  );
+  line(330, "Reference " + v.no);
+  line(75, business(r), 10);
+  return done();
+}
+export function pdf(s, issued = false) {
+  const { ref, client, brief: b, amount, gst, date } = s;
+  const { line, done } = writer(),
+    r = s.rates || {},
+    deposit = Number.isFinite(+r.deposit) && r.deposit !== "" ? +r.deposit : 0.5,
+    validity = Number.isFinite(+r.validity) && r.validity !== "" ? +r.validity : 30;
   line(768, "F/S     FURNELL STRINATI", 22);
   line(
     700,
@@ -61,13 +107,27 @@ export function pdf(s, issued = false) {
   line(195, "Total AUD " + (amount + gst).toFixed(2), 21);
   line(165, gst ? "Includes GST of AUD " + gst.toFixed(2) : "No GST charged.");
   line(
+    135,
+    "Payment: " +
+      Math.round(deposit * 100) +
+      "% deposit on acceptance, balance on installation.   Valid " +
+      validity +
+      " days from " +
+      date +
+      ".",
+    11,
+  );
+  line(
     110,
     issued
       ? "Subject to the agreed scope and written terms."
       : "Indicative pricing. Confirm site dimensions, supply and terms before acceptance.",
     11,
   );
-  line(75, "Furnell Strinati    /    St Kilda, Melbourne", 10);
+  line(75, business(r), 10);
+  return done();
+}
+function finish(stream) {
   const objs = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
@@ -91,7 +151,7 @@ export function pdf(s, issued = false) {
   );
 }
 export async function archive(api, name, content, type) {
-  check(/^K-\d+-R\d+(-issued)?\.(pdf|json)$/.test(name));
+  check(/^K-\d+-(R\d+(-issued)?|I\d+)\.(pdf|json)$/.test(name));
   const q =
     "trashed=false and name='" +
     name +

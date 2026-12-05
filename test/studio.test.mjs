@@ -27,7 +27,17 @@ import {
   slot,
   local,
   validate,
+  csv as csvRows,
+  migrate,
 } from "../worker/model.mjs";
+const media = Object.fromEntries(
+  [
+    "D17", "D18", "D19", "D20", "D22", "D23", "D28", "D29", "D30",
+    "E17", "E20", "E22", "E23", "E28", "E29", "E30",
+    "F19", "F20", "F22", "F23", "F25", "F28", "F29", "F30",
+  ].map((k) => [k, 1]),
+);
+media.base = 1;
 import { appointments, calendar } from "../worker/calendar.mjs";
 import { operations } from "../worker/operations.mjs";
 const brief = {
@@ -402,9 +412,26 @@ test("Studio carries the same panel schedule into both preview positions and RFQ
   assert.match(FSGeometry.dxf(g), /DO NOT CUT/);
   const alt = { ...p, left: 450, centre: 1150 };
   assert.equal(FSGeometry.model(alt, build(alt).parts).parameters.centre, 1150);
-  const q = estimate(brief, rates);
-  assert.ok(price({ ...q.p, extra: 100 }, rates).target > q.target);
+  const q = estimate(brief, rates, stock);
   assert.equal(q.target, 5170);
+  assert.ok(estimate({ ...brief, led: false }, rates, stock).target < q.target);
+  assert.ok(
+    price({ ...estimate({ ...brief, product: "FS01", width: 1800, drawers: 1 }, { ...rates, ...media }).p, extra: 100 }, { ...rates, ...media }).target > 0,
+  );
+  // Wall-mounted: open worktop surface sits at the brief's desktop height.
+  assert.equal(g.mount, 714);
+  const flap = g.components.find((c) => c.name === "Worktop flap");
+  assert.equal(flap.origin[2] + flap.size[2], 750);
+  const nested = FSGeometry.nest(layout, p, false);
+  assert.match(nested, /CUT_OUTSIDE_18MM/);
+  assert.match(nested, /RFQ ONLY/);
+  assert.doesNotMatch(FSGeometry.nest(layout, p, true), /RFQ ONLY/);
+  const steps = FSGeometry.guide(g);
+  assert.deepEqual(
+    steps.flatMap((s) => s.parts).filter((v, i, a) => a.indexOf(v) === i).sort(),
+    g.components.map((c) => c.id).sort(),
+  );
+  assert.ok(cost({ ...p, extra: 100 }, layout, fsParse(csvRows(stock)), "stock").price > cost(p, layout, fsParse(csvRows(stock)), "stock").price);
   for (const file of [
     "home.html",
     "flow.js",
@@ -418,4 +445,79 @@ test("Studio carries the same panel schedule into both preview positions and RFQ
       /localStorage|sessionStorage|Paste one Operations|Open study JSON/,
     );
   }
+});
+
+test("saved designs with the old sheet keys still load and price", () => {
+  const p = initial(brief, rates),
+    old = { ...p, length: p.sheetL, width: p.sheetW };
+  delete old.sheetL;
+  delete old.sheetW;
+  delete old.desktop;
+  assert.deepEqual(migrate(old, brief), p);
+  assert.equal(Math.round(study(brief, old, stock).cost.price), 5170);
+  assert.throws(() => validate({ ...brief, desktop: 900 }), /650–800/);
+  assert.throws(() => validate({ ...brief, drawers: 7 }), /drawers: 0–6/);
+});
+
+test("F/S 02 delivery: accept, deposit, release, fabrication, final invoice, close", async () => {
+  const { sheets, go } = fixture();
+  const R1 = id + "-R1";
+  await go("brief/" + id, { brief: { ...brief, verified: true }, version: 0 });
+  const x = await go("project/" + id);
+  assert.equal(x.flow.next.key, "accept");
+  assert.match(x.flow.next.blocked, /draft/);
+  await go("design/" + id, { version: 1, model: x.initial });
+  await go("draft/" + id, { version: 2 });
+  let y = await go("project/" + id);
+  assert.equal(y.flow.next.ref, R1);
+  assert.equal(y.flow.next.blocked, "");
+  const pre = await (await go("cnc/" + id + "/" + R1)).text();
+  assert.match(pre, /RFQ ONLY/);
+  await assert.rejects(
+    go("progress/" + id, { version: 2, step: "release", confirm: true }),
+    /not next/,
+  );
+  await assert.rejects(
+    go("progress/" + id, { version: 2, step: "accept", confirm: true }),
+    /Confirm/,
+  );
+  await go("progress/" + id, { version: 2, step: "accept", confirm: R1, note: "Signed copy received" });
+  assert.equal(sheets["Studio Projects"][0][5], "Workflow");
+  await assert.rejects(go("design/" + id, { version: 3, model: x.initial }), /locked/);
+  await assert.rejects(go("draft/" + id, { version: 3 }), /locked/);
+  y = await go("project/" + id);
+  const [deposit] = y.flow.invoices;
+  assert.equal(deposit.no, id + "-I1");
+  assert.equal(deposit.amount, 2585);
+  assert.match(y.flow.next.blocked, /deposit/);
+  const pdf = await (await go("invoice/" + id + "/" + deposit.no)).text();
+  assert.match(pdf, /TEST INVOICE/);
+  assert.match(pdf, /2,585.00/);
+  await go("paid/" + id + "/" + deposit.no, { version: 3, confirm: deposit.no });
+  let v = 4;
+  for (const step of ["release", "ordered", "collected", "assembled", "installed"])
+    await go("progress/" + id, { version: v++, step, confirm: true });
+  y = await go("project/" + id);
+  assert.equal(y.flow.invoices.length, 2);
+  assert.equal(y.flow.invoices[1].kind, "Balance");
+  assert.equal(y.flow.invoices[0].total + y.flow.invoices[1].total, 5170);
+  assert.match(y.flow.next.blocked, /payment/);
+  const cnc = await (await go("cnc/" + id + "/" + R1)).text();
+  assert.doesNotMatch(cnc, /RFQ ONLY/);
+  assert.match(cnc, /CUT_OUTSIDE_12MM/);
+  const guide = await (await go("guide/" + id + "/" + R1)).text();
+  assert.match(guide, /Released for manufacture/);
+  assert.match(guide, /714 mm above the finished floor/);
+  const parts = await (await go("parts/" + id + "/" + R1)).text();
+  assert.match(parts, /^RELEASED FOR MANUFACTURE/);
+  assert.equal(parts.trim().split("\n").length, 44);
+  const balance = y.flow.invoices[1].no;
+  await go("paid/" + id + "/" + balance, { version: v++, confirm: balance });
+  await go("progress/" + id, { version: v++, step: "complete", confirm: true });
+  y = await go("project/" + id);
+  assert.equal(y.flow.next, null);
+  assert.equal(y.flow.stage, "Complete");
+  assert.ok(y.flow.steps.every((s) => s.done));
+  // Test projects never move the live Jobs register.
+  assert.equal(sheets.Jobs[1][7], "Consultation");
 });

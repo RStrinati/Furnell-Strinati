@@ -162,6 +162,26 @@ nav button {
   background: #fff;
   color: #20372f;
 }
+#steps li {
+  color: #8a8f86;
+  margin: 4px 0;
+}
+#steps li.done {
+  color: #23352e;
+}
+#steps li.done::marker {
+  content: "✓  ";
+}
+#steps li.next {
+  color: #895335;
+  font-weight: 600;
+}
+#delivery .flag {
+  background: #f2dcbf;
+  padding: 8px 10px;
+  color: #23352e;
+}
+#invoices div,
 #revisions div {
   padding: 14px 0;
   border-bottom: 1px solid #ccc;

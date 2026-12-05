@@ -6,6 +6,7 @@ import {
   price,
   cutCSV,
   draft,
+  estimateFrom,
 } from "./calculator.js";
 const el = (id) => document.getElementById(id),
   dialog = el("editor"),
@@ -108,7 +109,7 @@ function summary() {
   for (const [label, value] of [
     ["Width", b.width],
     ["Height", b.height],
-    [desk ? "Closed depth" : "Depth", b.depth],
+    [desk ? "Side depth" : "Depth", b.depth],
   ]) {
     const item = node("div");
     item.append(node("small", label), node("b", value + " mm"));
@@ -247,12 +248,13 @@ function estimatePage() {
         "flag",
       ),
     );
-  const c = details(panel, "How the price is calculated", true);
+  const c = details(panel, "How the price is calculated", true),
+    overhead = q.overhead ?? x.rates.overhead;
   c.append(
     line("Materials & hardware", money(q.supply)),
     line("Labour", money(q.labour)),
-    line("Overhead", money(x.rates.overhead)),
-    line("Contingency", money(q.cost - q.supply - q.labour - x.rates.overhead)),
+    line("Overhead", money(overhead)),
+    line("Contingency", money(q.cost - q.supply - q.labour - overhead)),
     line("Estimated cost", money(q.cost)),
     line(
       "Gross margin · " + Math.round(100 * x.rates.margin) + "%",
@@ -279,7 +281,22 @@ function estimatePage() {
     () => {
       try {
         validateInputs();
-        const trial = price({ ...q.p, ...adjust }, x.rates);
+        const trial = desk
+          ? estimateFrom(
+              cost(
+                {
+                  ...q.p,
+                  extra: adjust.extra,
+                  shop: q.p.shop + adjust.shop,
+                  install: q.p.install + adjust.site,
+                },
+                build(q.p),
+                fsParse(x.csv),
+                "stock",
+              ),
+              x.rates.gst,
+            )
+          : price({ ...q.p, ...adjust }, x.rates);
         output.textContent =
           "With extras " + money(trial.target) + " · " + trial.range;
       } catch (e) {
@@ -292,7 +309,7 @@ function estimatePage() {
     node(
       "p",
       desk
-        ? "Width, drawers and extra shelves drive the estimate. Design checks the actual sheet layout, hardware and labour against this allowance."
+        ? "Quick Quote prices the default layout for this brief from the same price list and sheet layout as Design. Design changes are the only reason the two can differ."
         : "Quick Quote uses the cabinet count, drawers and extra shelves. Check the stock mapping and quantities in Cabinet Drafter before preparing a draft.",
     ),
   );
@@ -326,12 +343,8 @@ function workshop(p, m, a) {
   );
   plan.append(
     btn("Panel CSV", () => download("RFQ.csv", cutCSV(m, x.id), "text/csv")),
-    btn("Blank outlines · DXF", () =>
-      download(
-        "RFQ.dxf",
-        FSGeometry.dxf(FSGeometry.model(p, m.parts)),
-        "application/dxf",
-      ),
+    btn("Nested sheets · DXF", () =>
+      download("RFQ-nest.dxf", FSGeometry.nest(m, p, false), "application/dxf"),
     ),
     btn("Supplier email draft", () =>
       download("RFQ.eml", draft(m, x.id, p), "message/rfc822"),
@@ -344,15 +357,15 @@ function workshop(p, m, a) {
     n.append(
       node(
         "small",
-        "Sheet " + s.id + " · " + s.t + " mm · " + p.length + " × " + p.width,
+        "Sheet " + s.id + " · " + s.t + " mm · " + p.sheetL + " × " + p.sheetW,
       ),
     );
     const fig = node("div");
     fig.innerHTML =
       '<svg viewBox="0 0 ' +
-      p.length +
+      p.sheetL +
       " " +
-      p.width +
+      p.sheetW +
       '"><rect width="100%" height="100%" fill="#e1e3da"/>' +
       s.items
         .map(
@@ -486,8 +499,8 @@ function designPage() {
   group(labour, [["design"], ["shop"], ["install"], ["risk"], ["margin"]]);
   const stockInfo = details(panel, "Sheet size & cutting allowances");
   group(stockInfo, [
-    ["length", "Sheet length (mm)"],
-    ["width", "Sheet width (mm)"],
+    ["sheetL", "Sheet length (mm)"],
+    ["sheetW", "Sheet width (mm)"],
     ["kerf", "Saw kerf (mm)"],
     ["trim", "Edge trim (mm)"],
   ]);
@@ -510,6 +523,10 @@ function designPage() {
       line(
         "Desk bay",
         Number.isFinite(params.centre) ? params.centre + " mm" : "—",
+      ),
+      line(
+        "Worktop / underside of boxes",
+        params.desktop + " / " + FSGeometry.mountHeight(params) + " mm above floor",
       ),
     );
     error.replaceChildren();

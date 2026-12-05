@@ -11,9 +11,9 @@ let jobs = [],
   opening = 0;
 const fields = {
   width: "Overall width · mm",
-  height: "Height · mm",
-  depth: "Closed depth · mm",
-  desktop: "Desktop height · mm",
+  height: "Box height · mm",
+  depth: "Side bay depth · mm",
+  desktop: "Worktop height above floor · mm",
   drawers: "Drawers",
   shelves: "Shelves",
   trays: "Paper dividers",
@@ -23,6 +23,20 @@ const fields = {
   hardware: "Hardware",
   budget: "Budget · AUD",
   install: "Installation requirements",
+};
+const FS02 = {
+  width: "2200",
+  height: "1200",
+  depth: "350",
+  desktop: "750",
+  drawers: "3",
+  shelves: "3",
+  trays: "3",
+  material: "Birch plywood",
+  finish: "To confirm",
+  storage: "Side storage and paper trays",
+  hardware: "Folding mechanism and drawer runners",
+  install: "Wall mounted. Confirm wall type, studs and services.",
 };
 for (const [name, text] of Object.entries(fields)) {
   const l = document.createElement("label"),
@@ -34,8 +48,9 @@ for (const [name, text] of Object.entries(fields)) {
     input.type = "number";
     input.min = 0;
     input.required = true;
-    input.defaultValue = "0";
   }
+  // New briefs start from the standard F/S 02 so every job begins the same way.
+  input.defaultValue = FS02[name] ?? (input.type === "number" ? "0" : "");
   l.append(input);
   $("fields").append(l);
 }
@@ -103,9 +118,9 @@ async function load() {
 }
 $("search").oninput = $("stage").onchange = list;
 $("reload").onclick = () => run(load);
-async function change(action, data) {
+async function change(action, data, fullPath = false) {
   const id = x.id;
-  const response = await api(action + "/" + id, {
+  const response = await api(fullPath ? action : action + "/" + id, {
     version: x.version,
     ...data,
   });
@@ -239,6 +254,111 @@ async function openProject(id) {
       );
     $("revisions").append(r);
   }
+  delivery();
+}
+function link(text, href) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = text;
+  return a;
+}
+function delivery() {
+  const f = x.flow,
+    id = x.id;
+  $("delivery").hidden = !f;
+  if (!f) return;
+  $("steps").replaceChildren(
+    ...f.steps.map((s) => {
+      const li = document.createElement("li");
+      li.textContent =
+        s.label +
+        (s.done
+          ? " · " +
+            s.done.at.slice(0, 10) +
+            " · " +
+            s.done.by.split("@")[0] +
+            (s.done.note ? " · " + s.done.note : "")
+          : "");
+      li.className = s.done ? "done" : f.next?.key === s.key ? "next" : "";
+      return li;
+    }),
+  );
+  const n = f.next,
+    box = $("nextStep");
+  box.replaceChildren();
+  if (n) {
+    const note = document.createElement("input");
+    note.placeholder = "Note (supplier, order ref, variations…)";
+    note.maxLength = 300;
+    const label = n.label + (n.ref ? " · " + n.ref : "");
+    const go = button("Record: " + label, async () => {
+      if (!confirm("Record “" + label + "” for " + id + "?")) return;
+      await change("progress", {
+        step: n.key,
+        confirm: n.ref || true,
+        note: note.value,
+      });
+    });
+    go.disabled = !!n.blocked;
+    box.append(note, go);
+    if (n.blocked) {
+      const p = document.createElement("p");
+      p.className = "flag";
+      p.textContent = n.blocked + ".";
+      box.append(p);
+    }
+  } else box.textContent = "Job complete.";
+  $("invoices").replaceChildren();
+  for (const v of f.invoices) {
+    const r = document.createElement("div");
+    r.append(
+      link(
+        v.no +
+          " · " +
+          v.kind +
+          " · AUD " +
+          v.total.toLocaleString("en-AU", { minimumFractionDigits: 2 }) +
+          " · due " +
+          v.due +
+          " · " +
+          (v.paid ? "Paid " + v.paid.at.slice(0, 10) : "Unpaid"),
+        "/api/invoice/" + id + "/" + v.no,
+      ),
+    );
+    if (!v.paid)
+      r.append(
+        " ",
+        button("Record payment", async () => {
+          if (confirm("Record " + v.no + " (AUD " + v.total.toFixed(2) + ") as paid?"))
+            await change("paid/" + id + "/" + v.no, { confirm: v.no }, true);
+        }),
+      );
+    $("invoices").append(r);
+  }
+  if (!f.invoices.length)
+    $("invoices").textContent = "The deposit invoice is created when the client accepts.";
+  const ref = f.accepted?.ref || x.history.at(-1)?.ref;
+  $("pack").replaceChildren();
+  if (x.brief.product === "FS02" && ref) {
+    $("pack").append(
+      link("Assembly & install guide", "/api/guide/" + id + "/" + ref),
+      " · ",
+      link("CNC nest · DXF", "/api/cnc/" + id + "/" + ref),
+      " · ",
+      link("Part schedule · CSV", "/api/parts/" + id + "/" + ref),
+    );
+    const s = document.createElement("small");
+    s.textContent = f.released
+      ? "Released for manufacture from " + ref + "."
+      : "From " + ref + ". Marked RFQ only — do not cut until released.";
+    $("pack").append(s);
+  } else
+    $("pack").textContent =
+      x.brief.product === "FS02"
+        ? "Prepare a draft quotation to generate the workshop pack."
+        : "Workshop pack is set up for F/S 02 only.";
 }
 $("check").onclick = () =>
   run(async () => {

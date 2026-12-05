@@ -25,12 +25,12 @@ write(
       "function ",
       "function ",
     ) +
-    "\nexport {build,cost,fsParse}",
+    "\nexport {build,cost,fsParse,cutCSV,estimateFrom}",
 );
 write(
   "dist/calculator.js",
   read("dist/engines.mjs", "utf8") +
-    "\nexport {cutCSV}\nexport " +
+    "\nexport " +
     extract(fold, "function draft(", "el('csv').onclick"),
 );
 for (const name of ["index"]) {
