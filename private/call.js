@@ -2,6 +2,7 @@
 // live 3D view and price from the same engine and price list as Studio, then
 // one save stores the brief and design together, optionally drafting a quote.
 import {
+  worktop,
   build,
   cost,
   fsParse,
@@ -58,6 +59,13 @@ const TUNE = [
   ["drop", "Side bays below centre"],
   ["leaf", "Flap depth"],
   ["depth", "Centre box depth"],
+];
+// Worktop shape: [value, label]. Blank keeps the standard (square, no cable access).
+const WORKTOP = [
+  ["cornerR", "Front corners", [["", "Square"], ["25", "Rounded R25"], ["50", "Rounded R50"], ["100", "Rounded R100"]]],
+  ["grommets", "Cable grommets", [["", "None"], ["1", "1"], ["2", "2"], ["3", "3"]]],
+  ["grommetD", "Grommet size", [["", "60 mm (standard)"], ["35", "35 mm"], ["80", "80 mm"]]],
+  ["notch", "Cable notch at the back", [["", "None"], ["150", "150 mm wide"], ["300", "300 mm wide"]]],
 ];
 const CHOICES = {
   material: ["Birch plywood", "Hoop pine plywood", "Other (see notes)"],
@@ -119,6 +127,18 @@ function layout() {
       node("div", { className: "cgrid" }, ...STORAGE.map((s) => number(...s))),
       node("label", { className: "check" }, node("input", { type: "checkbox", name: "led" }), " Integrated LED lighting"),
     ),
+    group(
+      "Worktop",
+      node(
+        "div",
+        { className: "cgrid" },
+        ...WORKTOP.map(([k, label, options]) => {
+          const s = node("select", { name: "tune-" + k });
+          for (const [v, t] of options) s.append(new Option(t, v));
+          return node("label", {}, label, s);
+        }),
+      ),
+    ),
     group("Material & finish", node("div", { className: "cgrid" }, select("material", "Material"), select("finish", "Finish"))),
     group(
       "Site",
@@ -147,6 +167,8 @@ function fill() {
     if (!el.name) continue;
     if (el.name.startsWith("tune-")) {
       const k = el.name.slice(5);
+      if (el.tagName === "SELECT" && tune[k] != null && ![...el.options].some((o) => o.value === String(tune[k])))
+        el.add(new Option(tune[k] + " mm", tune[k]));
       el.value = tune[k] ?? "";
       el.placeholder = current?.p?.[k] ?? "";
     } else if (el.type === "checkbox") el.checked = !!brief[el.name];
@@ -162,7 +184,7 @@ function read() {
     if (el.name.startsWith("tune-")) {
       const k = el.name.slice(5);
       if (el.value === "") delete tune[k];
-      else tune[k] = el.valueAsNumber;
+      else tune[k] = Number(el.value);
     } else if (el.type === "checkbox") brief[el.name] = el.checked;
     else if (el.type === "number") brief[el.name] = el.valueAsNumber;
     else brief[el.name] = el.value;
@@ -205,6 +227,8 @@ function update() {
         ["Unit spans", Math.min(g.mount, g.sides) + "–" + top + " mm"],
       ].map(([k, v]) => node("div", {}, node("small", { textContent: k }), node("b", { textContent: v }))),
     );
+    const flap = m.parts.find((v) => v.name === "Worktop flap");
+    $("callPlan").innerHTML = FSGeometry.plan(flap.shape || worktop(p, flap.a, flap.d));
     $("callPrice").textContent = money(q.target);
     $("callRange").textContent =
       "Range " + q.range.replace("AUD ", "$").replace(" - ", " – $") + " · " + q.tax + " · " + m.parts.length + " panels, " + m.sheets.length + " sheets";
@@ -249,7 +273,8 @@ function open() {
   tune = {};
   if (b && x.design?.p) {
     const std = defaults(b, x.rates);
-    for (const [k] of TUNE) if (x.design.p[k] !== std[k]) tune[k] = x.design.p[k];
+    for (const [k] of [...TUNE, ...WORKTOP])
+      if (x.design.p[k] != null && x.design.p[k] !== std[k]) tune[k] = x.design.p[k];
   }
   closed = false;
   $("callTitle").textContent = x.id + "   /   " + x.client;

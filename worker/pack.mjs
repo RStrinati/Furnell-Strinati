@@ -41,6 +41,7 @@ export function workshop(kind, snap, released) {
     rows(["Open worktop surface above floor", m.mount + 36 + " mm"]) +
     rows(["Side / centre depth (excluding 12 mm backs)", p.wing + " / " + p.depth + " mm"]) +
     rows(["Flap depth", p.leaf + " mm"]) +
+    rows(["Worktop shape", layout.parts.find((v) => v.name === "Worktop flap").shape?.note || "Rectangular, square corners"]) +
     rows(["Material", snap.brief.material + (snap.brief.finish ? " · " + snap.brief.finish : "")]) +
     "</table><h2>Hardware pick list</h2><table>" +
     hardware.map((i) => rows([labels[i.code] || i.code, i.qty])).join("") +

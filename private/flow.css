@@ -381,3 +381,9 @@ body:has(#editor[open]) {
     position: static;
   }
 }
+
+#drawing .plan svg {
+  height: auto;
+  max-height: 140px;
+  margin-top: 10px;
+}

@@ -591,3 +591,45 @@ test("call sheet saves brief and design together, with fine-tune, until accepted
     /locked/,
   );
 });
+
+test("worktop shaping: corners, grommets and notch reach price, 3D, CNC files and guide", async () => {
+  const { build, cost, fsParse, cutCSV, worktop } = await import("../dist/engines.mjs");
+  const G = globalThis.FSGeometry;
+  const plain = initial(brief, rates);
+  assert.equal(plain.cornerR, 0);
+  assert.equal(build(plain).parts.find((v) => v.name === "Worktop flap").shape, undefined);
+  const p = { ...plain, cornerR: 50, grommets: 2 };
+  const m = build(p),
+    flap = m.parts.find((v) => v.name === "Worktop flap");
+  assert.equal(flap.shape.features, 3);
+  assert.equal(flap.shape.holes.length, 2);
+  assert.deepEqual(flap.shape.holes[0].c, [Math.round(flap.a / 3), 70]);
+  const base = study(brief, plain, stock).cost,
+    shaped = study(brief, p, stock).cost;
+  assert.equal(shaped.items.find((i) => i.code === "SHAPE").amount, 90);
+  assert.ok(shaped.price > base.price);
+  const priced = [...stock, ["SHAPE", "CNC worktop feature", "each", 20, "VERIFIED"]];
+  assert.equal(cost(p, m, fsParse(csvRows(priced)), "stock").items.find((i) => i.code === "SHAPE").amount, 60);
+  const g = G.model(p, m.parts);
+  assert.ok(g.components.find((c) => c.name === "Worktop flap").shape);
+  assert.match(G.svg(g, false), /#3a332b/);
+  assert.match(G.svg(g, true), /#3a332b/);
+  assert.match(G.plan(flap.shape), /Hinge edge/);
+  const dxf = G.nest(m, p, true);
+  assert.equal((dxf.match(/\r\nARC\r\n/g) || []).length, 2);
+  assert.equal((dxf.match(/\r\nCIRCLE\r\n8\r\nCUT_INSIDE_18MM/g) || []).length, 2);
+  assert.match(cutCSV(m, "K-0001-R1", true), /CNC profile: R50 front corners; 2 x 60 dia\. grommet holes/);
+  const steps = G.guide(g).find((s) => s.title === "Worktop flap").detail.join(" ");
+  assert.match(steps, /Fit 2 cable grommet caps/);
+  // Notch on its own, then a clash with a centred grommet.
+  const notched = build({ ...plain, notch: 300 }).parts.find((v) => v.name === "Worktop flap").shape;
+  assert.equal(notched.segs.length, 8);
+  assert.throws(() => build({ ...plain, notch: 300, grommets: 1 }), /overlaps the cable notch/);
+  assert.throws(() => build({ ...plain, cornerR: 400 }), /corner radius/);
+  assert.throws(() => build({ ...plain, notch: 40 }), /80–/);
+  assert.equal(worktop(plain, 1000, 600).segs.length, 4);
+  // Designs saved before shaping load as a plain flap.
+  const old = { ...plain };
+  for (const k of ["cornerR", "notch", "grommets", "grommetD"]) delete old[k];
+  assert.equal(Math.round(study(brief, old, stock).cost.price), 5170);
+});

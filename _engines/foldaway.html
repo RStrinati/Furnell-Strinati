@@ -19,7 +19,23 @@
 <p id="total"></p><div id="lines"></div><small>Internal estimate before GST. Prices stay in this tab. Study files contain dimensions, hours and margin assumptions. Send only the cutter exports.</small></section>
 <section><h2>03　Panel schedule · RFQ only</h2><p>Assumed blank sizes only. No hinge recesses, slide drilling or hardware clearances have been approved. Raw rectangular blanks, square cut, no edging or machining. Please check yield, grain, saw allowance and stock availability. Sheet positions are indicative, measured from the upper left. No assembly, finishing or installation required.</p>
 <div class="private"><button id="csv">Download cutter CSV</button> <button onclick="window.print()">Print / save cutter PDF</button> <button id="mail">Download email draft + CSV</button><p>Open the draft in a compatible mail app, add the cutter’s address and review the attachment. Nothing sends automatically. Include the PDF if required.</p></div>
-<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Side bay height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["sheetL","Sheet length",2400,1200,4000],["sheetW","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["desktop","Desktop height",750,650,800],["centreH","Centre box height",720,400,1500],["drop","Side bay drop below desk",480,0,1200],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90]];
+<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Side bay height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["cornerR","Front corner radius",0,0,150],["notch","Cable notch width",0,0,600],["grommets","Cable grommets",0,0,3],["grommetD","Grommet hole diameter",60,35,80],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["sheetL","Sheet length",2400,1200,4000],["sheetW","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["desktop","Desktop height",750,650,800],["centreH","Centre box height",720,400,1500],["drop","Side bay drop below desk",480,0,1200],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90]];
+// Worktop outline in the flap blank: u across the width (a, along grain), v from the hinge edge (0) to the free front edge (d).
+// Lines and arcs, traced anticlockwise, plus round holes. Shared by pricing, the 3D view, CNC files and the install guide.
+function worktop(p,a,d){
+ const R=+p.cornerR||0,N=+p.notch||0,n=+p.grommets||0,G=+p.grommetD||60,ND=30,r=G/2,cv=40+r,maxR=Math.floor(Math.min(150,d/2,a/4));
+ if(R<0||R>maxR)throw Error('Front corner radius must be 0–'+maxR+' mm for this worktop.');
+ if(N&&(N<80||N>Math.min(600,a-200)))throw Error('Cable notch must be 80–'+Math.min(600,a-200)+' mm wide, or 0 for none.');
+ if(!Number.isInteger(n)||n<0||n>3)throw Error('Use 0–3 cable grommets.');
+ if(n&&a/(n+1)<G+60)throw Error('Too many cable grommets for this worktop width.');
+ const holes=[];for(let i=0;i<n;i++)holes.push({c:[Math.round((i+1)*a/(n+1)),cv],r});
+ if(N&&holes.some(h=>Math.abs(h.c[0]-a/2)<N/2+r+15))throw Error('A grommet hole overlaps the cable notch. Use a narrower notch, a different number of grommets, or one or the other.');
+ const segs=[],L=(x1,y1,x2,y2)=>segs.push({t:'line',a:[x1,y1],b:[x2,y2]}),A=(cx,cy,from,to)=>segs.push({t:'arc',c:[cx,cy],r:R,from,to}),l=(a-N)/2,m=(a+N)/2;
+ if(N){L(0,0,l,0);L(l,0,l,ND);L(l,ND,m,ND);L(m,ND,m,0);L(m,0,a,0)}else L(0,0,a,0);
+ L(a,0,a,d-R);if(R)A(a-R,d-R,0,90);L(a-R,d,R,d);if(R)A(R,d-R,90,180);L(0,d-R,0,0);
+ const note=[R&&'R'+R+' front corners',N&&N+' x '+ND+' cable notch centred on hinge edge',n&&n+' x '+G+' dia. grommet holes '+cv+' from hinge edge'].filter(Boolean).join('; ');
+ return {a,d,segs,holes,features:(R?1:0)+(N?1:0)+n,note}
+}
 function build(p){
  const {left:L,centre:C,right:R,height:H,depth:D,wing:W,leaf:F,drawers:N,trays:T,drawer:A,clearance:G,kerf:K,trim:M}=p;
  // Centre box: flap and monitor zone, underside at worktop height. Side bays hang 'drop' below it.
@@ -35,6 +51,7 @@ function build(p){
  if(H-36-N*A-36-72*T<420)throw Error('Increase height or reduce drawers / paper slots to leave space for printer and books.');
  if(F+60>HC-36||L-36<30||C-42<100)throw Error('Check the opening and flap dimensions. The centre box must be at least the flap depth + 96 mm tall.');
  if(p.desktop&&(p.drop||0)>p.desktop-36-100)throw Error('The side bays would come within 100 mm of the floor. Reduce the drop.');
+ {const v=parts.find(v=>v.name==='Worktop flap'),s=worktop(p,v.a,v.d);if(s.features)v.shape=s}
  for(const v of [...parts].sort((a,b)=>b.a*b.d-a.a*a.d)){
  const maxA=p.sheetL-2*M,maxD=p.sheetW-2*M;
  if(v.a>maxA||v.d>maxD)throw Error(v.name+' exceeds usable stock with trim and grain. Resize or confirm a larger sheet.');
@@ -61,6 +78,9 @@ function cost(p,m,rates,mode){
  line('CUT',1,'job')}
  line('DELIVERY',1,'job');line('FOLD',1,'job');line('RUNNER',p.drawers,'pair');if(p.led!==false)line('LIGHT',1,'job');line('FINISH',1,'job');
  line('DESIGN',p.design,'hour');line('SHOP',p.shop,'hour');line('INSTALL',p.install,'hour');line('OVERHEAD',1,'job');
+ // Worktop shaping: corners, notch and each grommet (machining plus cap). Priced from a SHAPE row (unit 'each') when the price list has one.
+ const shaped=m.parts.reduce((n,v)=>n+(v.shape?.features||0),0);
+ if(shaped){if(rates.get('SHAPE'))line('SHAPE',shaped,'each');else{items.push({code:'SHAPE',qty:shaped,amount:shaped*30});sample=true}}
  if(+p.extra>0)items.push({code:'EXTRA',qty:1,amount:Math.round(p.extra*100)/100});
  let base=items.reduce((a,b)=>a+b.amount,0),loaded=base*(1+p.risk/100);
  return {items,base,loaded,price:loaded/(1-p.margin/100),sample}
@@ -79,7 +99,7 @@ function defaults(b,r={}){
  design:num(r.design)?r.design:p.design,shop:num(r.shop)?r.shop+b.drawers:p.shop,install:num(r.install)?r.install:p.install,risk:pct(r.risk,p.risk),margin:pct(r.margin,p.margin)}
 }
 function cutCSV(m,ref,released){
- return [(released?'RELEASED FOR MANUFACTURE':'RFQ ONLY - DO NOT CUT')+',Sheet,Part ID,Part,Plywood mm,Qty,A along grain mm,B mm,X mm,Y mm,Edge treatment',...m.parts.map(v=>[ref,v.sheet,v.id,v.name,v.t,1,v.a,v.d,v.x,v.y,'Raw edges'].join(','))].join('\r\n')
+ return [(released?'RELEASED FOR MANUFACTURE':'RFQ ONLY - DO NOT CUT')+',Sheet,Part ID,Part,Plywood mm,Qty,A along grain mm,B mm,X mm,Y mm,Edge treatment',...m.parts.map(v=>[ref,v.sheet,v.id,v.name,v.t,1,v.a,v.d,v.x,v.y,v.shape?'Raw edges; CNC profile: '+v.shape.note:'Raw edges'].join(','))].join('\r\n')
 }
 function fsParse(raw){
  const lines=[];let row=[],v='',q=false;

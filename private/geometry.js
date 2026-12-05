@@ -31,6 +31,7 @@
         material: { family: "plywood", thickness: part.t },
         blank: { a: part.a, b: part.d, grain: "A" },
         operations: [],
+        ...(part.shape ? { shape: part.shape } : {}),
       });
     }
     // Wall-mounted. The flap hinges on the centre bottom panel, so the centre
@@ -103,6 +104,51 @@
       parameters: { ...p },
     };
   }
+  // Shaped panel outline (from the engine's worktop()) as points, arcs sampled.
+  function trace(s, steps = 8) {
+    const pts = [];
+    for (const g of s.segs)
+      if (g.t === "line") pts.push(g.a);
+      else
+        for (let i = 0; i < steps; i++) {
+          const t = ((g.from + ((g.to - g.from) * i) / steps) * Math.PI) / 180;
+          pts.push([g.c[0] + g.r * Math.cos(t), g.c[1] + g.r * Math.sin(t)]);
+        }
+    return pts;
+  }
+  const ring = (h, n = 20) =>
+    Array.from({ length: n }, (_, i) => [
+      h.c[0] + h.r * Math.cos((2 * Math.PI * i) / n),
+      h.c[1] + h.r * Math.sin((2 * Math.PI * i) / n),
+    ]);
+  const num = (v) => String(Math.round(v * 1000) / 1000);
+  // DXF entities for a shaped panel placed at (ox, oy): outline as LINE/ARC,
+  // holes as CIRCLE on the inside-cut layer.
+  function shapeDxf(out, s, ox, oy, outside, inside) {
+    for (const g of s.segs)
+      if (g.t === "line")
+        out.push("0", "LINE", "8", outside, "10", num(ox + g.a[0]), "20", num(oy + g.a[1]), "30", "0", "11", num(ox + g.b[0]), "21", num(oy + g.b[1]), "31", "0");
+      else
+        out.push("0", "ARC", "8", outside, "10", num(ox + g.c[0]), "20", num(oy + g.c[1]), "30", "0", "40", num(g.r), "50", num(g.from), "51", num(g.to));
+    for (const h of s.holes)
+      out.push("0", "CIRCLE", "8", inside, "10", num(ox + h.c[0]), "20", num(oy + h.c[1]), "30", "0", "40", num(h.r));
+  }
+  // Top view of the worktop, front edge at the bottom, with its main sizes.
+  function plan(s) {
+    const pad = 60,
+      w = s.a,
+      d = s.d,
+      poly = (pts, attrs) =>
+        '<polygon points="' + pts.map((p) => num(p[0]) + "," + num(p[1])).join(" ") + '" ' + attrs + "/>";
+    return (
+      '<svg role="img" aria-label="Worktop plan" viewBox="' + [-pad, -pad, w + 2 * pad, d + 2 * pad + 40].join(" ") + '">' +
+      poly(trace(s, 12), 'fill="#e5c9a2" stroke="#594b3c" stroke-width="3"') +
+      s.holes.map((h) => poly(ring(h, 28), 'fill="#3a332b"')).join("") +
+      '<text x="' + w / 2 + '" y="-18" font-size="34" text-anchor="middle" fill="#6b7068">Hinge edge · ' + num(w) + " mm</text>" +
+      '<text x="' + w / 2 + '" y="' + (d + 50) + '" font-size="34" text-anchor="middle" fill="#6b7068">Front edge · depth ' + num(d) + " mm</text>" +
+      "</svg>"
+    );
+  }
   function mountHeight(p) {
     return Number.isFinite(p.desktop) && p.desktop > 36 ? p.desktop - 36 : 0;
   }
@@ -172,11 +218,25 @@
         [x + w, y + d, z + h],
         [x, y + d, z + h],
       ];
-      const faces = [
+      let faces = [
         [0, [1, 2, 6, 5]],
         [1, [4, 5, 6, 7]],
         [2, [3, 2, 6, 7]],
       ].map(([i, ids]) => ({ pp: ids.map((j) => project(pts[j])), color: colors[i] }));
+      if (c.shape) {
+        // Shaped worktop: back surface (shows the thickness), then the
+        // face the viewer sees, then the grommet holes on it.
+        const up = c.size[2] !== c0.size[2],
+          at = (u, v, near) =>
+            project(up ? [x + u, y + (near ? d : 0), z + v] : [x + u, y + v, z + (near ? h : 0)]),
+          face = (pts, near) => pts.map(([u, v]) => at(u, v, near)),
+          outline = trace(c.shape);
+        faces = [
+          { pp: face(outline, false), color: colors[0] },
+          { pp: face(outline, true), color: colors[up ? 2 : 1] },
+          ...c.shape.holes.map((hole) => ({ pp: face(ring(hole), true), color: "#3a332b" })),
+        ];
+      }
       const flat = faces.flatMap((f) => f.pp);
       boxes.push({
         min: [x, y, z],
@@ -257,6 +317,8 @@
       const a = c.blank.a,
         b = c.blank.b,
         layer = "RFQ_ONLY_" + c.material.thickness + "MM";
+      if (c.shape) shapeDxf(out, c.shape, x, 0, layer, layer + "_INSIDE");
+      else
       for (const [u, v, s, t] of [
         [x, 0, x + a, 0],
         [x + a, 0, x + a, b],
@@ -303,7 +365,8 @@
   }
   // Nested sheets for the CNC router: one sheet outline per stock sheet,
   // laid left to right, with each blank at its planned position.
-  // Layers: SHEET_<t>MM, CUT_OUTSIDE_<t>MM, LABEL. Y is flipped so the
+  // Layers: SHEET_<t>MM, CUT_OUTSIDE_<t>MM, CUT_INSIDE_<t>MM (holes, cut
+  // first), LABEL. Y is flipped so the
   // drawing matches the on-screen sheet maps (origin upper left).
   function nest(layout, p, released) {
     const out = ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "4", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"];
@@ -326,7 +389,9 @@
       text(ox, W + 40, 40, "SHEET " + sh.id + " / " + sh.t + " MM / GRAIN ALONG X" + (released ? "" : " / RFQ ONLY - DO NOT CUT"));
       for (const v of sh.items) {
         const y = W - v.y - v.d;
-        rect("CUT_OUTSIDE_" + sh.t + "MM", ox + v.x, y, v.a, v.d);
+        if (v.shape)
+          shapeDxf(out, v.shape, ox + v.x, y, "CUT_OUTSIDE_" + sh.t + "MM", "CUT_INSIDE_" + sh.t + "MM");
+        else rect("CUT_OUTSIDE_" + sh.t + "MM", ox + v.x, y, v.a, v.d);
         text(ox + v.x + 10, y + v.d / 2, Math.max(8, Math.min(40, v.d / 3)), v.id);
       }
     });
@@ -386,8 +451,15 @@
       "Hang the centre box first, level both ways, then the left and right boxes tight to it at their own marked height.",
       "Screw adjacent sides together and fix through the backs at the marked fixing points.",
     ]);
+    const flap = m.components.find((c) => c.name === "Worktop flap");
     step("Worktop flap", [ids("Worktop flap")], [
       "Hinge the flap on the front edge of the centre box bottom. Open, the worktop surface must read " + (Z + 36) + " mm above the floor.",
+      ...(flap?.shape
+        ? [
+            "Shaped worktop: " + flap.shape.note + ". The hinge edge is the edge with the notch and grommets; rounded corners go to the front.",
+            ...(flap.shape.holes.length ? ["Fit " + flap.shape.holes.length + " cable grommet cap" + (flap.shape.holes.length > 1 ? "s" : "") + "."] : []),
+          ]
+        : []),
       "Fit the stays or supports and load-test the open flap before handover. Check it clears the side boxes as it closes.",
     ]);
     if (p.led)
@@ -400,5 +472,5 @@
     ]);
     return steps;
   }
-  root.FSGeometry = Object.freeze({ model, pose, svg, dxf, nest, guide, mountHeight, order });
+  root.FSGeometry = Object.freeze({ model, pose, svg, dxf, nest, guide, mountHeight, order, plan, trace });
 })(globalThis);

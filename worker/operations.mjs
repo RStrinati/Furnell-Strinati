@@ -285,7 +285,7 @@ export async function operations(api, store, e, path, d, email) {
     const { rates: r, stockRows: s } = await getRates();
     const p = initial(b, r),
       tune = d.tune && typeof d.tune === "object" ? d.tune : {};
-    for (const k of ["left", "right", "centreH", "drop", "leaf", "depth"])
+    for (const k of ["left", "right", "centreH", "drop", "leaf", "depth", "cornerR", "notch", "grommets", "grommetD"])
       if (tune[k] != null) {
         check(Number.isFinite(tune[k]), "Check " + k);
         p[k] = tune[k];

@@ -35,6 +35,9 @@ export function migrate(p, b) {
   // Before per-bay heights: three equal boxes on one line.
   if (q.centreH == null) q.centreH = q.height;
   if (q.drop == null) q.drop = 0;
+  // Before worktop shaping: a plain rectangular flap.
+  for (const k of ["cornerR", "notch", "grommets", "grommetD"])
+    if (q[k] == null) q[k] = fields.find((f) => f[0] === k)[2];
   return q;
 }
 export const csv = (rows) =>

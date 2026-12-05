@@ -153,7 +153,10 @@ function draw(p, m) {
   const target = el("drawing");
   if (desk) {
     const geometry = FSGeometry.model(p, m.parts);
-    target.innerHTML = FSGeometry.svg(geometry, closed);
+    const flap = geometry.components.find((c) => c.name === "Worktop flap");
+    target.innerHTML =
+      FSGeometry.svg(geometry, closed) +
+      (flap.shape ? '<div class="plan">' + FSGeometry.plan(flap.shape) + "</div>" : "");
     el("viewActions").replaceChildren(
       ...["Open", "Closed"].map((label, i) => {
         const control = btn(label, () => {
@@ -328,7 +331,14 @@ function workshop(p, m, a) {
     const r = stock.get(item.code);
     d.append(
       line(
-        (r?.n || item.code) + " · " + item.qty + " " + r.u,
+        (r?.n ||
+          (item.code === "SHAPE"
+            ? "Worktop shaping (sample $30 each: add a SHAPE row to Prices)"
+            : item.code)) +
+          " · " +
+          item.qty +
+          " " +
+          (r?.u || "each"),
         money(item.amount),
       ),
     );
@@ -449,6 +459,9 @@ function designPage() {
   }
   const b = x.brief;
   params = { ...(x.design?.p || x.initial) };
+  // Designs saved before worktop shaping have a plain rectangular flap.
+  for (const k of ["cornerR", "notch", "grommets", "grommetD"])
+    params[k] ??= specs.find((s) => s[0] === k)[2];
   stock = fsParse(x.csv);
   const output = node("div"),
     locked = node("div"),
@@ -499,6 +512,19 @@ function designPage() {
     ["drawer", "Drawer pitch (mm)"],
     ["clearance", "Runner gap per side (mm)"],
   ]);
+  const shape = details(panel, "Worktop shape & cable access");
+  group(shape, [
+    ["cornerR", "Front corner radius (mm, 0 = square)"],
+    ["grommets", "Cable grommets (0–3)"],
+    ["grommetD", "Grommet hole diameter (mm)"],
+    ["notch", "Cable notch width at hinge edge (mm, 0 = none)"],
+  ]);
+  shape.append(
+    node(
+      "p",
+      "Cut by the CNC: rounded front corners, grommet holes near the hinge edge, and a 30 mm deep notch centred on the hinge edge. Priced per feature from the SHAPE row in Prices.",
+    ),
+  );
   const labour = details(panel, "Labour, contingency & margin");
   group(labour, [["design"], ["shop"], ["install"], ["risk"], ["margin"]]);
   const stockInfo = details(panel, "Sheet size & cutting allowances");
