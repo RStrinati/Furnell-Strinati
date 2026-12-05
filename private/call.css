@@ -312,3 +312,7 @@ body:has(#call[open]) {
     height: 34vh;
   }
 }
+
+#callDrawing canvas {
+  height: min(48vh, 460px);
+}

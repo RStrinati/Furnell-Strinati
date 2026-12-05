@@ -111,6 +111,10 @@ export default {
         "/call.js",
         "/call.css",
         "/rules.js",
+        "/view3d.js",
+        "/vendor/three.core.js",
+        "/vendor/three.module.js",
+        "/vendor/OrbitControls.js",
       ].includes(p)
     )
       return new Response("Not found", { status: 404 });

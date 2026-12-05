@@ -8,6 +8,7 @@ import {
   draft,
   estimateFrom,
 } from "./calculator.js";
+import { viewer } from "./view3d.js";
 const el = (id) => document.getElementById(id),
   dialog = el("editor"),
   frame = el("frame");
@@ -149,14 +150,51 @@ function summary() {
   ])
     if (v) d.append(node("small", k), node("p", v));
 }
+let view;
+// A handle dragged in the 3D view (Design step only): keep the value if the
+// layout still builds, then apply it through its input like a typed value.
+function dragged(k, v) {
+  const input = el("edit-" + k);
+  if (step !== "design" || !params || !input) return false;
+  const [, , , min, max] = specs.find((s) => s[0] === k),
+    t = { ...params, [k]: v };
+  t.centre = x.brief.width - t.left - t.right;
+  try {
+    if (v < min || v > max || t.centre < 500 || t.centre > 2300) return false;
+    build(t);
+  } catch {
+    return false;
+  }
+  input.value = v;
+  input.dispatchEvent(new Event("input"));
+  return true;
+}
 function draw(p, m) {
   const target = el("drawing");
   if (desk) {
     const geometry = FSGeometry.model(p, m.parts);
     const flap = geometry.components.find((c) => c.name === "Worktop flap");
-    target.innerHTML =
-      FSGeometry.svg(geometry, closed) +
-      (flap.shape ? '<div class="plan">' + FSGeometry.plan(flap.shape) + "</div>" : "");
+    if (view && !target.contains(view.canvas)) {
+      view.dispose();
+      view = null;
+    }
+    if (!view) {
+      const box = node("div");
+      target.replaceChildren(box);
+      view = viewer(box, { onDrag: dragged, editable: () => step === "design" });
+      if (!view) box.remove();
+    }
+    if (view) {
+      view.update(geometry, closed);
+      let plan = target.querySelector(":scope > .plan");
+      if (flap.shape) {
+        if (!plan) target.append((plan = node("div", null, "plan")));
+        plan.innerHTML = FSGeometry.plan(flap.shape);
+      } else plan?.remove();
+    } else
+      target.innerHTML =
+        FSGeometry.svg(geometry, closed) +
+        (flap.shape ? '<div class="plan">' + FSGeometry.plan(flap.shape) + "</div>" : "");
     el("viewActions").replaceChildren(
       ...["Open", "Closed"].map((label, i) => {
         const control = btn(label, () => {

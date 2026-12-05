@@ -11,6 +11,7 @@ import {
   fields,
 } from "./calculator.js";
 import { SPECS, briefProblems } from "./rules.js";
+import { viewer } from "./view3d.js";
 const $ = (id) => document.getElementById(id),
   dialog = $("call"),
   form = $("callForm");
@@ -78,7 +79,20 @@ const CHOICES = {
     "To confirm",
   ],
 };
-let brief, tune, closed, saved, stock, current;
+let brief, tune, closed, saved, stock, current, view;
+// A handle dragged in the 3D view: try the value through the fine-tune
+// field, keep it only if the layout still builds.
+function dragged(k, v) {
+  const input = form.elements["tune-" + k];
+  if (!input || form.inert) return false;
+  const before = input.value;
+  input.value = v;
+  update();
+  if (current) return true;
+  input.value = before;
+  update();
+  return false;
+}
 const node = (tag, props = {}, ...kids) => {
   const n = Object.assign(document.createElement(tag), props);
   n.append(...kids);
@@ -219,7 +233,8 @@ function update() {
     const { p, m, q } = current;
     if (p.centre < 500 || p.centre > 2300) throw Error("Bay widths leave " + p.centre + " mm for the desk. Keep it 500–2300 mm.");
     const g = FSGeometry.model(p, m.parts);
-    $("callDrawing").innerHTML = FSGeometry.svg(g, closed);
+    if (view) view.update(g, closed);
+    else $("callDrawing").innerHTML = FSGeometry.svg(g, closed);
     const top = Math.max(g.mount + p.centreH, g.sides + p.height);
     $("callDims").replaceChildren(
       ...[
@@ -288,6 +303,7 @@ function open() {
   const locked = !!x.flow?.steps?.find((s) => s.key === "accept")?.done;
   form.inert = locked;
   if (!dialog.open) dialog.showModal();
+  view ??= viewer($("callDrawing"), { onDrag: dragged });
   read();
   if (b) saved = snapshot();
   update();

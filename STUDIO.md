@@ -16,6 +16,7 @@ The public GitHub Pages site stays at the repository root. Legacy studio pages r
 - **Google Sheets** still holds the registers people and forms write to: Jobs (including Stage), Consultations, Schedule, Form Responses, Studio Rates and Prices. Studio reads these on every request.
 - **'Studio Projects' and 'Quotes' are now a read-only mirror.** They keep the same columns and are rewritten after every save. Edits made there are not read back. If Google is down, the save still succeeds and the mirror catches up on the next open or save of that job; the project shows a notice until then. Cells over 49,000 characters show "Too large for Sheets. Stored in Studio." If someone changes their headings, Studio keeps working and stops mirroring until the headings are restored.
 - **Moving over:** each job's existing rows are copied from the sheets into Studio the first time it is opened after this version is deployed. Nothing needs to be run by hand.
+- **3D view:** the call sheet and Design show the desk in real 3D (three.js 0.187, MIT, vendored in `private/vendor`, served from the Worker). Drag to turn, scroll to zoom, double-click to reset. Rust dots resize the left bay, printer bay, centre box height, side-bay drop and worktop depth; a value is only accepted if the layout still builds. Without WebGL the flat drawing is shown instead.
 - **Shared brief rules:** `private/rules.js` holds the brief limits and checks. The server and the call sheet both import it.
 
 ## F/S 02 job workflow

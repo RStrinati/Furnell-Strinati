@@ -721,3 +721,29 @@ function fixtureWith(sheets, store, api) {
   return (op, data = {}) =>
     operations(api, store, { GST_REGISTERED: "false" }, "/" + op, data, owner);
 }
+
+test("3D drag handles sit on the model and turn movement into design values", async () => {
+  const { build } = await import("../dist/engines.mjs");
+  const G = globalThis.FSGeometry,
+    p = initial(brief, rates),
+    m = G.model(p, build(p).parts);
+  const open = Object.fromEntries(G.handles(m, false).map((h) => [h.key, h]));
+  assert.deepEqual(Object.keys(open).sort(), ["centreH", "drop", "leaf", "left", "right"]);
+  assert.equal(G.handles(m, true).some((h) => h.key === "leaf"), false);
+  // Each handle sits where its value is measured.
+  assert.equal(open.left.at[0], p.left);
+  assert.equal(open.right.at[0], p.left + p.centre);
+  assert.equal(open.centreH.at[2], m.mount + p.centreH);
+  assert.equal(open.drop.at[2], m.sides);
+  assert.equal(open.leaf.at[1], 12 + p.depth + p.leaf);
+  // Moving right widens the left bay and narrows the printer bay; moving
+  // down lowers the side bays (more drop). Values snap to 10 mm.
+  assert.equal(G.dragValue(open.left, 37), p.left + 40);
+  assert.equal(G.dragValue(open.right, 50), p.right - 50);
+  assert.equal(G.dragValue(open.drop, -100), p.drop + 100);
+  assert.equal(G.dragValue(open.centreH, 3), p.centreH);
+  // The viewer and three.js ship with the private assets.
+  for (const f of ["view3d.js", "vendor/three.module.js", "vendor/three.core.js", "vendor/OrbitControls.js"])
+    assert.ok(readFileSync("dist/" + f, "utf8").length > 1000, f);
+  assert.match(readFileSync("dist/vendor/OrbitControls.js", "utf8"), /from '\.\/three\.module\.js'/);
+});

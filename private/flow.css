@@ -387,3 +387,7 @@ body:has(#editor[open]) {
   max-height: 140px;
   margin-top: 10px;
 }
+
+#drawing canvas {
+  height: clamp(240px, 42vh, 480px);
+}

@@ -149,6 +149,31 @@
       "</svg>"
     );
   }
+  // Drag handles for the 3D view: where each sits (model mm), the axis it
+  // moves along (0 x, 1 y, 2 z) and which design value it changes:
+  // value + sign * movement. The host checks the result with build().
+  function handles(m, closed) {
+    const p = m.parameters,
+      L = p.left,
+      C = p.centre,
+      W = p.wing,
+      D = p.depth,
+      ZC = m.mount,
+      ZS = m.sides ?? ZC,
+      HC = m.centreHeight ?? p.height;
+    const list = [
+      { key: "left", label: "Left bay", at: [L, 12 + W, ZS + p.height], axis: 0, sign: 1 },
+      { key: "right", label: "Printer bay", at: [L + C, 12 + W, ZS + p.height], axis: 0, sign: -1 },
+      { key: "centreH", label: "Centre box height", at: [L + C / 2, 12 + D, ZC + HC], axis: 2, sign: 1 },
+      { key: "drop", label: "Side bays below centre", at: [L / 2, 12 + W, ZS], axis: 2, sign: -1 },
+    ];
+    if (!closed)
+      list.push({ key: "leaf", label: "Worktop depth", at: [L + C / 2, 12 + D + p.leaf, ZC + 36], axis: 1, sign: 1 });
+    return list.map((h) => ({ ...h, value: p[h.key] }));
+  }
+  // New value for a handle moved by `delta` mm, snapped to `step` mm.
+  const dragValue = (h, delta, step = 10) =>
+    Math.round((h.value + h.sign * delta) / step) * step;
   function mountHeight(p) {
     return Number.isFinite(p.desktop) && p.desktop > 36 ? p.desktop - 36 : 0;
   }
@@ -472,5 +497,5 @@
     ]);
     return steps;
   }
-  root.FSGeometry = Object.freeze({ model, pose, svg, dxf, nest, guide, mountHeight, order, plan, trace });
+  root.FSGeometry = Object.freeze({ model, pose, svg, dxf, nest, guide, mountHeight, order, plan, trace, ring, handles, dragValue });
 })(globalThis);

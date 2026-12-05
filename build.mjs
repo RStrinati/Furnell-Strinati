@@ -62,5 +62,15 @@ for (const file of [
   "call.js",
   "call.css",
   "rules.js",
+  "view3d.js",
 ])
   write("dist/" + file, read("private/" + file));
+
+// three.js, vendored unchanged except that OrbitControls imports the local
+// module instead of the bare 'three' specifier (no import map needed).
+mkdirSync("dist/vendor", { recursive: true });
+for (const file of ["three.core.js", "three.module.js"])
+  write("dist/vendor/" + file, read("private/vendor/" + file));
+const orbit = read("private/vendor/OrbitControls.js", "utf8");
+if (!orbit.includes("} from 'three';")) throw Error("OrbitControls import changed");
+write("dist/vendor/OrbitControls.js", orbit.replace("} from 'three';", "} from './three.module.js';"));

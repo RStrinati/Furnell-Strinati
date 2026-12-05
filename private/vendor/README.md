@@ -1,0 +1,1 @@
+﻿three.js 0.187.0 (MIT, see THREE-LICENSE.txt), from the npm package 'three'. build/three.core.js, build/three.module.js and examples/jsm/controls/OrbitControls.js, unchanged. build.mjs points OrbitControls at ./three.module.js when copying to dist.
