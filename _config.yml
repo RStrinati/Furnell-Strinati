@@ -4,6 +4,7 @@ exclude:
   - private
   - test
   - build.mjs
+  - deploy.mjs
   - wrangler.jsonc
   - dist
   - STUDIO.md
