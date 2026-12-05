@@ -8,18 +8,10 @@ import {
   estimateFrom,
   defaults,
 } from "../dist/engines.mjs";
-const limit = (k) => fields.find((f) => f[0] === k).slice(3, 5);
-// One FS02 product specification. The brief, Quick Quote and Design all
-// read their limits from the engine's field table.
-export const FS02 = {
-  width: [1600, 2800],
-  height: limit("height"),
-  depth: limit("wing"),
-  desktop: limit("desktop"),
-  drawers: limit("drawers"),
-  shelves: limit("shelves"),
-  trays: limit("trays"),
-};
+import { SPECS, briefProblems } from "../dist/rules.js";
+// One FS02 product specification, shared with the call sheet (rules.js).
+// The brief, Quick Quote and Design all read the engine's field table.
+export const FS02 = SPECS.FS02;
 const r2 = (v) => Math.round(v * 100) / 100;
 // Saved designs from before the sheet keys were renamed.
 export function migrate(p, b) {
@@ -49,44 +41,8 @@ export const csv = (rows) =>
     )
     .join("\n");
 export function validate(b) {
-  check(
-    b &&
-      ["FS02", "FS01"].includes(b.product) &&
-      typeof b.verified === "boolean",
-  );
-  const spec =
-    b.product === "FS02"
-      ? FS02
-      : {
-          width: [600, 4800],
-          height: [200, 2300],
-          depth: [180, 750],
-          desktop: [0, 1500],
-          drawers: [0, 8],
-          shelves: [0, 10],
-          trays: [0, 8],
-        };
-  for (const [k, [min, max]] of Object.entries(spec)) {
-    check(
-      Number.isInteger(b[k]) && b[k] >= min && b[k] <= max,
-      "Check " + k + ": " + min + "–" + max + (/^(drawers|shelves|trays)$/.test(k) ? "" : " mm"),
-    );
-  }
-  for (const k of [
-    "material",
-    "finish",
-    "storage",
-    "hardware",
-    "budget",
-    "install",
-    "notes",
-  ])
-    check(typeof b[k] === "string" && b[k].length <= 1200, "Check " + k);
-  check(
-    b.material.trim() && typeof b.led === "boolean",
-    "Confirm material and lighting",
-  );
-  check(b.wall == null || (typeof b.wall === "string" && b.wall.length <= 200), "Check wall");
+  const [problem] = briefProblems(b);
+  check(!problem, problem?.message);
   return b;
 }
 // Default layout for a brief, shared with the call sheet in the browser.

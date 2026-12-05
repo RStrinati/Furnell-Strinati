@@ -110,6 +110,7 @@ export default {
         "/geometry.js",
         "/call.js",
         "/call.css",
+        "/rules.js",
       ].includes(p)
     )
       return new Response("Not found", { status: 404 });

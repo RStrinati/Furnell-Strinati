@@ -61,5 +61,6 @@ for (const file of [
   "geometry.js",
   "call.js",
   "call.css",
+  "rules.js",
 ])
   write("dist/" + file, read("private/" + file));

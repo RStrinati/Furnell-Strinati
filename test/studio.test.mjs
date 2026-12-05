@@ -110,6 +110,23 @@ const mockEvent = {
   end: { dateTime: "2026-12-07T10:20:00+11:00" },
 };
 const hdr = (s) => s.split("|");
+// Durable Object storage stand-in: key-value calls plus a real SQLite
+// database behind the same sql.exec(query, ...bindings) interface.
+import { DatabaseSync } from "node:sqlite";
+function storage() {
+  const db = new DatabaseSync(":memory:"),
+    store = new Map();
+  store.put = store.set.bind(store);
+  store.sql = {
+    exec(q, ...b) {
+      const s = db.prepare(q);
+      if (s.columns().length) return s.all(...b);
+      s.run(...b);
+      return [];
+    },
+  };
+  return store;
+}
 function fixture() {
   const sheets = {
     Jobs: [
@@ -154,7 +171,7 @@ function fixture() {
         valueRanges: new URL("https://example.org/" + path).searchParams
           .getAll("ranges")
           .map((r) => ({
-            values: sheets[r.split("!")[0].replaceAll("'", "")],
+            values: structuredClone(sheets[r.split("!")[0].replaceAll("'", "")]),
           })),
       };
     assert.ok(path.includes("values:batchUpdate"));
@@ -167,9 +184,11 @@ function fixture() {
       values[0].forEach((v, i) => (row[i + col.charCodeAt(0) - 65] = v));
     }
   };
-  const store = new Map();
+  const store = storage();
   return {
     sheets,
+    store,
+    api,
     go: (op, data = {}) =>
       operations(
         api,
@@ -633,3 +652,72 @@ test("worktop shaping: corners, grommets and notch reach price, 3D, CNC files an
   for (const k of ["cornerR", "notch", "grommets", "grommetD"]) delete old[k];
   assert.equal(Math.round(study(brief, old, stock).cost.price), 5170);
 });
+
+test("records live in Studio's SQLite; Sheets is a mirror that catches up", async () => {
+  const { sheets, store, go, api } = fixture();
+  const K2 = "K-0002";
+  sheets.Jobs.push([K2, "", "Real Client", "", "", "", "", "Consultation"]);
+  // Existing rows from before the move are adopted on first open.
+  const b = { ...brief, verified: true };
+  sheets["Studio Projects"].push([K2, 3, JSON.stringify(b), "", "2026-01-01T00:00:00Z"]);
+  let y = await go("project/" + K2);
+  assert.equal(y.version, 3);
+  assert.deepEqual(y.brief, b);
+  assert.equal(y.synced, true);
+  const sql = (q, ...v) => [...store.sql.exec(q, ...v)];
+  assert.equal(sql("SELECT version FROM project WHERE id = ?", K2)[0].version, 3);
+  // After that, hand edits to the mirror do not change the record.
+  sheets["Studio Projects"][1][2] = JSON.stringify({ ...b, width: 1700 });
+  y = await go("project/" + K2);
+  assert.equal(y.brief.width, b.width);
+  // A save writes SQLite first, then mirrors the row and the Jobs stage.
+  await go("configure/" + K2, { version: 3, brief: b, tune: {} });
+  assert.equal(sheets["Studio Projects"][1][1], 4);
+  assert.ok(JSON.parse(sheets["Studio Projects"][1][3]).p);
+  assert.equal(sheets.Jobs[2][7], "Design");
+  // Google down: the save still lands, with a warning; the next request catches up.
+  let down = true;
+  const realWrite = api;
+  const flaky = fixtureWith(sheets, store, async (path, method, body) => {
+    if (down && path.includes("batchUpdate")) throw Error("Google unavailable");
+    return realWrite(path, method, body);
+  });
+  const saved = await flaky("configure/" + K2, { version: 4, brief: b, tune: { left: 500 } });
+  assert.equal(saved.version, 5);
+  assert.match(saved.warning, /catch up/);
+  assert.equal(sheets["Studio Projects"][1][1], 4);
+  y = await flaky("project/" + K2);
+  assert.equal(y.version, 5);
+  assert.equal(y.design.p.left, 500);
+  assert.equal(y.synced, false);
+  down = false;
+  y = await flaky("project/" + K2);
+  assert.equal(y.synced, true);
+  assert.equal(sheets["Studio Projects"][1][1], 5);
+  // Quotes are records too; the mirror row keeps the old layout.
+  await go("draft/" + K2, { version: 5 });
+  const q = sheets.Quotes.find((r) => r[0] === K2 + "-R1");
+  assert.equal(q[5], "Draft");
+  assert.equal(JSON.parse(q[13]).ref, K2 + "-R1");
+  assert.equal((await go("project/" + K2)).history[0].ref, K2 + "-R1");
+  // Changed mirror headings: Studio keeps working, mirroring pauses.
+  sheets.Quotes[0][0] = "Ref";
+  y = await go("project/" + K2);
+  assert.equal(y.history.length, 1);
+  sheets.Quotes[0][0] = "Quote reference";
+  // No 48 KB cell cap on records; the mirror shows a note instead.
+  const K3 = "K-0003";
+  sheets.Jobs.push([K3, "", "Media", "", "", "", "", "Consultation"]);
+  sheets["Studio Rates"].push(...Object.entries(media));
+  const unit = { ...brief, product: "FS01", width: 1800, drawers: 1, verified: true };
+  await go("brief/" + K3, { version: 0, brief: unit });
+  const big = { state: { cabinets: [] }, lines: ["x".repeat(52000)] };
+  await go("design/" + K3, { version: 1, model: big });
+  y = await go("project/" + K3);
+  assert.equal(y.design.lines[0].length, 52000);
+  assert.match(sheets["Studio Projects"].find((r) => r[0] === K3)[3], /Too large for Sheets/);
+});
+function fixtureWith(sheets, store, api) {
+  return (op, data = {}) =>
+    operations(api, store, { GST_REGISTERED: "false" }, "/" + op, data, owner);
+}

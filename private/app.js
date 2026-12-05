@@ -149,6 +149,10 @@ async function openProject(id) {
   $("meta").textContent =
     id + "   /   " + x.stage + (x.test ? "   /   TEST · Issue disabled" : "");
   $("name").textContent = x.client;
+  if (x.synced === false)
+    notice(
+      "Saved in Studio. The Google Sheets copy is behind and will catch up on the next open or save.",
+    );
   $("contact").textContent = [x.email, x.phone, x.address]
     .filter(Boolean)
     .join("   ·   ");

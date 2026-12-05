@@ -8,7 +8,15 @@ The public GitHub Pages site stays at the repository root. Legacy studio pages r
 4. Sign into Access as the designated Google owner and choose Connect Google. Enable Sheets, Calendar and Drive APIs. Authorise offline access. The app reads fixed workbooks, creates private Drive files with drive.file and never overwrites the master. No guests or external sending. Draft PDFs are also available through authenticated Studio routes.
 5. Verify K-0001 against the existing appointment and draft. Do not book another event or issue the test quote. Confirm the second founder can open the same design. Verify anonymous and non-founder denial before switching the public legacy links.
 6. The current hourly reconciliation remains the sole registration writer. After a controlled handover, pause it, confirm no run is active and only then change REGISTER_FORMS to on and redeploy. Keep GST_REGISTERED false until registration is confirmed. The media unit uses the provisional Quick Quote basis and cannot be issued until detailed costing is verified.
-7. For rollback restore the previous Worker version, keep a single registration writer and retain existing project records. Workflow records in 'Studio Projects' column F are ignored by older versions.
+7. For rollback restore the previous Worker version, keep a single registration writer and retain existing project records. Workflow records in 'Studio Projects' column F are ignored by older versions. Check that no project shows "Google Sheets copy is behind" before rolling back: older versions read the sheets, so they see only what the mirror has written.
+
+## Where records live
+
+- **Studio's own database** (the Durable Object's SQLite) holds the records Studio writes: project brief, design, version and workflow, plus every quotation revision with its frozen snapshot. There is no 48 KB cell limit, no dependence on sheet row positions, and saving does not depend on Google being available.
+- **Google Sheets** still holds the registers people and forms write to: Jobs (including Stage), Consultations, Schedule, Form Responses, Studio Rates and Prices. Studio reads these on every request.
+- **'Studio Projects' and 'Quotes' are now a read-only mirror.** They keep the same columns and are rewritten after every save. Edits made there are not read back. If Google is down, the save still succeeds and the mirror catches up on the next open or save of that job; the project shows a notice until then. Cells over 49,000 characters show "Too large for Sheets. Stored in Studio." If someone changes their headings, Studio keeps working and stops mirroring until the headings are restored.
+- **Moving over:** each job's existing rows are copied from the sheets into Studio the first time it is opened after this version is deployed. Nothing needs to be run by hand.
+- **Shared brief rules:** `private/rules.js` holds the brief limits and checks. The server and the call sheet both import it.
 
 ## F/S 02 job workflow
 

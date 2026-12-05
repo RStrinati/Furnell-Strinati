@@ -12,6 +12,7 @@ import { appointments, calendar } from "./calendar.mjs";
 import { archive, pdf, record, invoicePdf } from "./quote.mjs";
 import { readFlow, advance, pay, status } from "./flow.mjs";
 import { workshop } from "./pack.mjs";
+import { records, fit } from "./records.mjs";
 const [ops, template, supplier] = [
   "1DCrLZwavblZuQba5yQoMhd0CFi9jfevChevI9xV_S8Y",
   "1HOylPRAB-LZq8NdRonNVIzYhUSqrEMsLzWHCakPzXuA",
@@ -82,13 +83,17 @@ export async function operations(api, store, e, path, d, email) {
     }
   }
   const all = await batch(ops, ranges);
-  all.forEach((r, i) =>
-    check(
-      r[0]?.slice(0, heads[i].split("|").length).join("|") === heads[i],
-      "Register headings changed. Check schema.",
-      409,
-    ),
+  // Jobs, consultations, schedule and form responses are read from the
+  // sheets. 'Quotes' and 'Studio Projects' are a mirror of Studio's own
+  // records: if their headings change, Studio keeps working and stops
+  // mirroring until they are put back.
+  const headed = all.map(
+    (r, i) => r[0]?.slice(0, heads[i].split("|").length).join("|") === heads[i],
   );
+  headed.forEach((ok, i) =>
+    check(ok || i === 3 || i === 4, "Register headings changed. Check schema.", 409),
+  );
+  const mirrorable = headed[3] && headed[4];
   const [jobs, consult, schedule, quotes, projects, forms] = all;
   const valid = jobs.filter((r) => jobId.test(r[0]));
   check(
@@ -118,18 +123,64 @@ export async function operations(api, store, e, path, d, email) {
     }));
   const job = valid.find((r) => r[0] === id);
   check(job, "Unknown job", 404);
-  const matches = projects.filter((r) => r[0] === id);
-  check(matches.length <= 1, "Duplicate project", 409);
-  const row = matches[0],
+  const index = jobs.indexOf(job) + 1;
+  const db = records(store);
+  if (!db.imported(id)) {
+    // First open since project records moved into Studio: copy them over.
+    check(mirrorable, "Register headings changed. Check schema.", 409);
+    const matches = projects.filter((r) => r[0] === id);
+    check(matches.length <= 1, "Duplicate project", 409);
+    db.adopt(
+      id,
+      matches[0],
+      quotes.filter((r) => r[2] === id && r[0]?.startsWith(id + "-R")),
+    );
+  }
+  // Bring the sheets up to date with Studio's records. Returns false if
+  // Google is unavailable; the next request tries again.
+  async function mirror() {
+    const { project, quotes: behind } = db.behind(id);
+    if (!project && !behind.length) return true;
+    if (!mirrorable) return false;
+    try {
+      const changes = [];
+      if (project) {
+        const n = projects.findIndex((r) => r[0] === id) + 1 || empty(projects);
+        projects[n - 1] = project.row;
+        changes.push(["'Studio Projects'!A" + n, project.row.map(fit)]);
+        if (project.row[5] && projects[0][5] !== "Workflow") {
+          changes.push(["'Studio Projects'!F1", ["Workflow"]]);
+          projects[0][5] = "Workflow";
+        }
+        if (project.stage && !isTest(job))
+          changes.push(["Jobs!H" + index, [project.stage]]);
+      }
+      for (const q of behind) {
+        const n = quotes.findIndex((r) => r[0] === q[0]) + 1 || empty(quotes);
+        quotes[n - 1] = q;
+        changes.push(["Quotes!A" + n, q.map(fit)]);
+      }
+      await write(changes);
+    } catch {
+      return false;
+    }
+    if (project?.stage && !isTest(job)) job[7] = project.stage;
+    db.mirrored(id, behind.map((q) => q[0]));
+    return true;
+  }
+  const synced = await mirror();
+  const done = async (result) =>
+    (await mirror())
+      ? result
+      : { ...result, warning: "Saved in Studio. The Google Sheets copy will catch up next time." };
+  const row = db.project(id),
     version = Number(row?.[1] || 0),
     brief = row?.[2] ? JSON.parse(row[2]) : null,
     flow = readFlow(row?.[5]);
   let design = row?.[3] ? JSON.parse(row[3]) : null;
   if (design?.p && brief?.product === "FS02")
     design = { ...design, p: migrate(design.p, brief) };
-  const history = quotes.filter(
-    (r) => r[2] === id && r[0]?.startsWith(id + "-R"),
-  );
+  const history = db.quotes(id);
   check(!ref || ref.startsWith(id + "-"), "Wrong job for revision", 403);
   const previous = history.find((r) => r[0] === ref);
   const snapshot = (r) => {
@@ -175,7 +226,6 @@ export async function operations(api, store, e, path, d, email) {
       },
     );
   }
-  const index = jobs.indexOf(job) + 1;
   if (["book", "cancel", "move", "available"].includes(action)) {
     const change = async (changes) => {
       if (action === "book" && job[7] === "Enquiry")
@@ -195,18 +245,13 @@ export async function operations(api, store, e, path, d, email) {
     409,
   );
   async function saveFlow(next) {
-    const n = projects.indexOf(row) + 1;
     check(row, "Save a brief first");
-    const changes = [
-      ["'Studio Projects'!B" + n, [version + 1]],
-      ["'Studio Projects'!E" + n, [new Date().toISOString(), JSON.stringify(next)]],
-    ];
-    if (projects[0][5] !== "Workflow")
-      changes.push(["'Studio Projects'!F1", ["Workflow"]]);
-    if (!isTest(job) && next.stage && next.stage !== job[7])
-      changes.push(["Jobs!H" + index, [next.stage]]);
-    await write(changes);
-    return { version: version + 1 };
+    db.saveProject(
+      id,
+      { version: version + 1, brief: row[2], design: row[3], flow: JSON.stringify(next) },
+      !isTest(job) && next.stage && next.stage !== job[7] ? next.stage : null,
+    );
+    return done({ version: version + 1 });
   }
   if (action === "progress") {
     check(brief && design, "Save a design first");
@@ -217,22 +262,20 @@ export async function operations(api, store, e, path, d, email) {
     return saveFlow(pay(flow, ref, d, email));
   }
   async function save(b, model, stage) {
-    const value = JSON.stringify(model);
-    check(value.length < 48000, "Design exceeds project cell capacity");
-    const changes = [
-      [
-        "'Studio Projects'!A" +
-          (row ? projects.indexOf(row) + 1 : empty(projects)),
-        [id, version + 1, JSON.stringify(b), value, new Date().toISOString()],
-      ],
-    ];
-    if (
+    db.saveProject(
+      id,
+      {
+        version: version + 1,
+        brief: JSON.stringify(b),
+        design: model == null ? null : JSON.stringify(model),
+        flow: row?.[5],
+      },
       !isTest(job) &&
-      ["Enquiry", "Consultation", "Design brief", "Design"].includes(job[7])
-    )
-      changes.push(["Jobs!H" + index, [stage]]);
-    await write(changes);
-    return { version: version + 1 };
+        ["Enquiry", "Consultation", "Design brief", "Design"].includes(job[7])
+        ? stage
+        : null,
+    );
+    return done({ version: version + 1 });
   }
   if (action === "brief") {
     validate(d.brief);
@@ -275,6 +318,7 @@ export async function operations(api, store, e, path, d, email) {
     notes: job[16],
     stage: job[7],
     history: history.map((r) => ({ ref: r[0], status: r[5], total: r[8] })),
+    synced,
   };
   if (action === "project") info.events = await appointments(api, id, consult);
   // Call sheet: save the brief and the F/S 02 design in one step. The layout
@@ -348,11 +392,7 @@ export async function operations(api, store, e, path, d, email) {
     return save(brief, model, "Design");
   }
   check(design, "Save a design first");
-  const rev =
-    Math.max(
-      0,
-      ...quotes.filter((r) => r[2] === id).map((r) => Number(r[1]) || 0),
-    ) + 1;
+  const rev = Math.max(0, ...history.map((r) => Number(r[1]) || 0)) + 1;
   const fs =
     brief.product === "FS02" ? study(brief, design.p, stockRows) : null;
   const amount = fs ? +fs.cost.price.toFixed(2) : quick.target;
@@ -382,16 +422,10 @@ export async function operations(api, store, e, path, d, email) {
       )
         return { ref: old.ref };
     }
-    check(
-      !quotes.some((r) => r[0] === snap.ref) &&
-        JSON.stringify(snap).length < 48000,
-      "Review revision or snap size",
-      409,
-    );
-    const values = record(snap),
-      number = empty(quotes);
-    // Commit once, before attempting optional private Drive mirrors.
-    await write([["Quotes!A" + number, values]]);
+    check(!history.some((r) => r[0] === snap.ref), "Review revision", 409);
+    // Commit once, before attempting optional private Drive copies.
+    db.putQuote(record(snap));
+    const sheets = await mirror();
     try {
       const [estimateLink, pdfLink] = await Promise.all([
         archive(
@@ -402,14 +436,14 @@ export async function operations(api, store, e, path, d, email) {
         ),
         archive(api, snap.ref + ".pdf", pdf(snap), "application/pdf"),
       ]);
-      await write([["Quotes!L" + number, [estimateLink, pdfLink]]]);
+      db.setQuote(snap.ref, { 11: estimateLink, 12: pdfLink });
     } catch {
       return {
         ref: snap.ref,
         warning: "Draft saved in Studio. Drive mirror unavailable.",
       };
     }
-    return { ref: snap.ref };
+    return sheets ? done({ ref: snap.ref }) : { ref: snap.ref, warning: "Draft saved in Studio. The Google Sheets copy will catch up next time." };
   }
   if (action === "issue") {
     check(
@@ -436,19 +470,14 @@ export async function operations(api, store, e, path, d, email) {
       pdf(old, true),
       "application/pdf",
     );
-    await write([
-      [
-        "Quotes!E" + (quotes.indexOf(previous) + 1),
-        [new Date().toISOString(), "Issued"],
-      ],
-      ["Quotes!M" + (quotes.indexOf(previous) + 1), [url]],
-      ["Jobs!H" + index, ["Formal quotation"]],
-      [
-        "Quotes!N" + (quotes.indexOf(previous) + 1),
-        [JSON.stringify({ ...old, approvedBy: email })],
-      ],
-    ]);
-    return { ref };
+    db.setQuote(ref, {
+      4: new Date().toISOString(),
+      5: "Issued",
+      12: url,
+      13: JSON.stringify({ ...old, approvedBy: email }),
+    });
+    db.stage(id, "Formal quotation");
+    return done({ ref });
   }
   check(false, "Unknown operation", 404);
 }

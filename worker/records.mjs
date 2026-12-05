@@ -1,0 +1,103 @@
+import { check } from "./auth.mjs";
+// Project and quotation records live in the Studio Durable Object's SQLite
+// database. Google Sheets keeps a readable mirror in 'Studio Projects' and
+// 'Quotes' (same columns as before), rewritten after each change.
+//
+// Rows keep the sheet layout so the rest of Studio reads them unchanged:
+//   project: [id, version, brief, design, updated, flow]  (JSON text cells)
+//   quote:   [ref, rev, id, client, issued, status, ...]   (record() order)
+const LIMIT = 1_000_000;
+export function records(storage) {
+  const sql = storage.sql,
+    rows = (q, ...b) => [...sql.exec(q, ...b)];
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS project (id TEXT PRIMARY KEY, version INTEGER NOT NULL, brief TEXT, design TEXT, updated TEXT, flow TEXT, stage TEXT, mirrored INTEGER NOT NULL DEFAULT 0)",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS quote (ref TEXT PRIMARY KEY, id TEXT NOT NULL, rev INTEGER NOT NULL, cells TEXT NOT NULL, mirrored INTEGER NOT NULL DEFAULT 0)",
+  );
+  sql.exec("CREATE TABLE IF NOT EXISTS imported (id TEXT PRIMARY KEY, at TEXT NOT NULL)");
+  const text = (v) => (v == null || v === "" ? null : String(v));
+  const asRow = (p) => p && [p.id, p.version, p.brief ?? "", p.design ?? "", p.updated ?? "", p.flow ?? ""];
+  const one = (id) => rows("SELECT * FROM project WHERE id = ?", id)[0];
+  const sized = (...cells) =>
+    check(cells.every((c) => c == null || c.length < LIMIT), "Record too large to store", 413);
+  return {
+    imported: (id) => rows("SELECT 1 FROM imported WHERE id = ?", id).length > 0,
+    // First open of a job since the move: copy its rows from the sheets.
+    // They are already in the sheets, so they start out mirrored.
+    adopt(id, project, quotes) {
+      if (project)
+        sql.exec(
+          "INSERT INTO project (id, version, brief, design, updated, flow, mirrored) VALUES (?, ?, ?, ?, ?, ?, 1)",
+          id,
+          Number(project[1] || 0),
+          text(project[2]),
+          text(project[3]),
+          text(project[4]),
+          text(project[5]),
+        );
+      for (const q of quotes)
+        sql.exec(
+          "INSERT INTO quote (ref, id, rev, cells, mirrored) VALUES (?, ?, ?, ?, 1)",
+          q[0],
+          id,
+          Number(q[1]) || 0,
+          JSON.stringify(q),
+        );
+      sql.exec("INSERT INTO imported (id, at) VALUES (?, ?)", id, new Date().toISOString());
+    },
+    project: (id) => asRow(one(id)),
+    quotes: (id) =>
+      rows("SELECT cells FROM quote WHERE id = ? ORDER BY rev, ref", id).map((r) => JSON.parse(r.cells)),
+    // Save a new project version. stage: Jobs stage to write, or null.
+    saveProject(id, { version, brief, design, flow }, stage) {
+      sized(brief, design, flow);
+      sql.exec(
+        "INSERT INTO project (id, version, brief, design, updated, flow, stage, mirrored) VALUES (?, ?, ?, ?, ?, ?, ?, 0) " +
+          "ON CONFLICT(id) DO UPDATE SET version = excluded.version, brief = excluded.brief, design = excluded.design, updated = excluded.updated, flow = excluded.flow, stage = coalesce(excluded.stage, project.stage), mirrored = 0",
+        id,
+        version,
+        text(brief),
+        text(design),
+        new Date().toISOString(),
+        text(flow),
+        stage || null,
+      );
+    },
+    stage(id, stage) {
+      sql.exec("UPDATE project SET stage = ?, mirrored = 0 WHERE id = ?", stage, id);
+    },
+    putQuote(cells) {
+      const value = JSON.stringify(cells);
+      sized(value);
+      sql.exec("INSERT INTO quote (ref, id, rev, cells, mirrored) VALUES (?, ?, ?, ?, 0)", cells[0], cells[2], Number(cells[1]), value);
+    },
+    // Set cells of a quote row: { 4: issuedAt, 5: "Issued", ... }.
+    setQuote(ref, changes) {
+      const [r] = rows("SELECT cells FROM quote WHERE ref = ?", ref);
+      check(r, "Revision unavailable", 404);
+      const cells = JSON.parse(r.cells);
+      for (const [i, v] of Object.entries(changes)) cells[i] = v;
+      const value = JSON.stringify(cells);
+      sized(value);
+      sql.exec("UPDATE quote SET cells = ?, mirrored = 0 WHERE ref = ?", value, ref);
+    },
+    // What the sheets have not caught up with for a job.
+    behind(id) {
+      const p = one(id);
+      return {
+        project: p && !p.mirrored ? { row: asRow(p), stage: p.stage } : null,
+        quotes: rows("SELECT cells FROM quote WHERE id = ? AND mirrored = 0 ORDER BY rev", id).map((r) => JSON.parse(r.cells)),
+      };
+    },
+    mirrored(id, refs) {
+      sql.exec("UPDATE project SET mirrored = 1, stage = NULL WHERE id = ?", id);
+      for (const ref of refs) sql.exec("UPDATE quote SET mirrored = 1 WHERE ref = ?", ref);
+    },
+  };
+}
+// Sheets cells hold at most 50,000 characters. Studio keeps the full record;
+// the mirror shows a note instead of an oversized cell.
+export const fit = (v) =>
+  typeof v === "string" && v.length > 49000 ? "Too large for Sheets. Stored in Studio." : v;

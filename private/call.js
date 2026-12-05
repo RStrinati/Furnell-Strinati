@@ -10,6 +10,7 @@ import {
   defaults,
   fields,
 } from "./calculator.js";
+import { SPECS, briefProblems } from "./rules.js";
 const $ = (id) => document.getElementById(id),
   dialog = $("call"),
   form = $("callForm");
@@ -42,15 +43,15 @@ const PRESETS = {
   "Wide · 2600": { width: 2600, drawers: 4, shelves: 4, trays: 3 },
 };
 const SIZES = [
-  ["width", "Overall width", 1600, 2800, 10],
-  ["desktop", "Worktop height", ...range("desktop"), 5],
-  ["height", "Side bay height", ...range("height"), 10],
-  ["depth", "Side bay depth", ...range("wing"), 10],
+  ["width", "Overall width", ...SPECS.FS02.width, 10],
+  ["desktop", "Worktop height", ...SPECS.FS02.desktop, 5],
+  ["height", "Side bay height", ...SPECS.FS02.height, 10],
+  ["depth", "Side bay depth", ...SPECS.FS02.depth, 10],
 ];
 const STORAGE = [
-  ["drawers", "Drawers", ...range("drawers")],
-  ["shelves", "Left shelves", ...range("shelves")],
-  ["trays", "Paper dividers", ...range("trays")],
+  ["drawers", "Drawers", ...SPECS.FS02.drawers],
+  ["shelves", "Left shelves", ...SPECS.FS02.shelves],
+  ["trays", "Paper dividers", ...SPECS.FS02.trays],
 ];
 const TUNE = [
   ["left", "Left bay width"],
@@ -212,7 +213,8 @@ function update() {
   );
   try {
     if (bad) throw Error("Check " + bad.parentElement.firstChild.textContent + " (" + bad.min + "–" + bad.max + ").");
-    if (!(brief.width >= 1600 && brief.width <= 2800)) throw Error("Overall width must be 1600–2800 mm.");
+    const [problem] = briefProblems(brief);
+    if (problem) throw Error(problem.message);
     current = priced(brief);
     const { p, m, q } = current;
     if (p.centre < 500 || p.centre > 2300) throw Error("Bay widths leave " + p.centre + " mm for the desk. Keep it 500–2300 mm.");
