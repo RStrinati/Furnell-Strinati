@@ -83,6 +83,15 @@ export async function founder(request, env, diagnostic = {}) {
 export function check(ok, message = "Invalid request", status = 400) {
   if (!ok) throw Object.assign(Error(message), { status });
 }
+export function endpoint(path) {
+  if (path.startsWith("sheets/v4/spreadsheets/"))
+    return ["Sheets", "https://sheets.googleapis.com/" + path.slice(7)];
+  if (path.startsWith("calendar/v3/calendars/"))
+    return ["Calendar", "https://www.googleapis.com/" + path];
+  if (/^(upload\/)?drive\/v3\/files(?:\?|$)/.test(path))
+    return ["Drive", "https://www.googleapis.com/" + path];
+  check(false, "Unsupported Google operation");
+}
 export async function google(storage, e, req, email) {
   const url = new URL(req.url),
     callback = origin + "/auth/google/callback";
@@ -213,7 +222,8 @@ export async function google(storage, e, req, email) {
   const t = await token({ grant_type: "refresh_token", refresh_token });
   if (t.refresh_token) await seal(t.refresh_token);
   return async (path, method = "GET", data, headers = {}) => {
-    const res = await fetch("https://www.googleapis.com/" + path, {
+    const [service, target] = endpoint(path);
+    const res = await fetch(target, {
       method,
       redirect: "manual",
       headers: {
@@ -223,11 +233,23 @@ export async function google(storage, e, req, email) {
       },
       body: typeof data === "string" ? data : JSON.stringify(data),
     });
-    check(
-      res.ok,
-      "Google request failed (" + res.status + "). Refresh before retrying.",
-      502,
-    );
+    if (!res.ok) {
+      const detail = await res.json().catch(() => null);
+      const reason = detail?.error?.details?.find((d) => d.reason)?.reason;
+      const hint =
+        reason === "SERVICE_DISABLED"
+          ? "Enable the API in the Studio Google Cloud project."
+          : reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT"
+            ? "Reconnect Google and approve the requested permissions."
+            : res.status === 404
+              ? "Check the linked record and account access."
+              : "Check the Studio account permissions.";
+      check(
+        false,
+        "Google " + service + " (" + res.status + "). " + hint,
+        reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT" ? 428 : 502,
+      );
+    }
     return res.status === 204 ? {} : res.json();
   };
 }

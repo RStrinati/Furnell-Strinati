@@ -2,7 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../worker/index.mjs";
-import { origin, owner, founder, google } from "../worker/auth.mjs";
+import { origin, owner, founder, google, endpoint } from "../worker/auth.mjs";
+test("Google routes Sheets reads and writes separately from Calendar and Drive", () => {
+  for (const operation of ["batchGet?ranges=Jobs!A1", "batchUpdate"]) {
+    const path = "v4/spreadsheets/example/values:" + operation;
+    assert.equal(
+      endpoint("sheets/" + path)[1],
+      "https://sheets.googleapis.com/" + path,
+    );
+  }
+  for (const path of [
+    "calendar/v3/calendars/example/events",
+    "drive/v3/files?q=sample",
+    "upload/drive/v3/files?uploadType=multipart",
+  ])
+    assert.equal(endpoint(path)[1], "https://www.googleapis.com/" + path);
+  assert.throws(() => endpoint("https://example.org/"));
+});
 import {
   intake,
   initial,
