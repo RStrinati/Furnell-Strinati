@@ -611,6 +611,75 @@ test("call sheet saves brief and design together, with fine-tune, until accepted
   );
 });
 
+test("layouts: desk only and one side bay drop the missing bay from parts, price, 3D, guide and checks", async () => {
+  const { build } = await import("../dist/engines.mjs");
+  const { briefProblems } = await import("../dist/rules.js");
+  const G = globalThis.FSGeometry;
+  const full = study(brief, initial(brief, rates), stock);
+  assert.equal(full.p.layout, "full", "briefs without a layout are the full desk");
+  const cases = {
+    desk: { width: 1200, drawers: 0, shelves: 0, trays: 0 },
+    left: { width: 1800, drawers: 0, trays: 0 },
+    right: { width: 1800, shelves: 0 },
+  };
+  const names = (m) => new Set(m.parts.map((v) => v.name));
+  for (const [layout, change] of Object.entries(cases)) {
+    const b = { ...brief, ...change, layout };
+    assert.deepEqual(briefProblems(b), [], layout);
+    const p = initial(b, rates);
+    assert.equal(p.left + p.centre + p.right, b.width);
+    assert.equal(p.left > 0, layout === "left");
+    assert.equal(p.right > 0, layout === "right");
+    const s = study(b, p, stock),
+      m = build(p),
+      has = names(m);
+    assert.equal(has.has("Left side"), layout === "left");
+    assert.equal(has.has("Right side"), layout === "right");
+    assert.equal(has.has("Printer platform"), layout === "right");
+    assert.ok(has.has("Worktop flap") && has.has("Monitor header shelf"));
+    assert.ok(s.cost.price < full.cost.price, layout + " costs less than the full desk");
+    assert.equal(estimate(b, rates, stock).target, Math.round(s.cost.price * 100) / 100);
+    const g = G.model(p, m.parts);
+    assert.equal(g.components.length, m.parts.length);
+    assert.match(G.svg(g, false), /<svg/);
+    const keys = G.handles(g, false).map((h) => h.key);
+    assert.equal(keys.includes("left"), layout === "left");
+    assert.equal(keys.includes("right"), layout === "right");
+    assert.equal(keys.includes("drop"), layout !== "desk");
+    const titles = G.guide(g).map((s) => s.title);
+    assert.equal(titles.includes("Left box"), layout === "left");
+    assert.equal(titles.includes("Printer bay fit-out"), layout === "right");
+    // A missing bay must stay at 0 mm.
+    const missing = p.left ? "right" : "left";
+    assert.throws(
+      () => study(b, { ...p, [missing]: 300, centre: p.centre - 300 }, stock),
+      missing === "left" ? /Left bay/ : /Printer bay/,
+    );
+  }
+  const desk = initial({ ...brief, ...cases.desk, layout: "desk" }, rates);
+  assert.equal(desk.centre, 1200);
+  assert.equal(desk.drop, 0);
+  assert.match(G.guide(G.model(desk, build(desk).parts)).find((s) => s.title === "Mark the wall").detail.join(" "), /desk only/);
+  // Brief rules: storage needs its bay; width limits follow the layout.
+  const deskBrief = { ...brief, ...cases.desk, layout: "desk" };
+  assert.match(briefProblems({ ...deskBrief, drawers: 2 })[0].message, /Drawers need the printer bay/);
+  assert.match(briefProblems({ ...deskBrief, shelves: 1 })[0].message, /Shelves need the left bay/);
+  assert.match(briefProblems({ ...deskBrief, width: 2500 })[0].message, /700–2300/);
+  assert.match(briefProblems({ ...brief, width: 1200 })[0].message, /1600–2800/);
+  assert.match(briefProblems({ ...brief, layout: "middle" })[0].message, /layout/);
+  assert.throws(() => build({ ...desk, drawers: 1 }), /printer bay/);
+  // Changing the layout needs the brief changed first.
+  assert.throws(() => study(brief, { ...initial(brief, rates), layout: "desk" }, stock), /layout/);
+  // Call sheet: a desk-only brief saves; a stale left-bay fine-tune is ignored.
+  const { go } = fixture();
+  await go("configure/" + id, { version: 0, brief: deskBrief, tune: { left: 500, leaf: 550 } });
+  const y = await go("project/" + id);
+  assert.equal(y.design.p.layout, "desk");
+  assert.equal(y.design.p.left, 0);
+  assert.equal(y.design.p.leaf, 550);
+  assert.equal(y.design.panels, build(y.design.p).parts.length);
+});
+
 test("worktop shaping: corners, grommets and notch reach price, 3D, CNC files and guide", async () => {
   const { build, cost, fsParse, cutCSV, worktop } = await import("../dist/engines.mjs");
   const G = globalThis.FSGeometry;

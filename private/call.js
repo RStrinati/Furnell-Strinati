@@ -10,7 +10,7 @@ import {
   defaults,
   fields,
 } from "./calculator.js";
-import { SPECS, briefProblems } from "./rules.js";
+import { SPECS, briefProblems, layouts, bays, widthRange } from "./rules.js";
 import { viewer } from "./view3d.js";
 const $ = (id) => document.getElementById(id),
   dialog = $("call"),
@@ -24,6 +24,7 @@ const money = (v) =>
   }).format(v);
 const BASE = {
   product: "FS02",
+  layout: "full",
   height: 1200,
   depth: 350,
   desktop: 750,
@@ -79,6 +80,57 @@ const CHOICES = {
     "To confirm",
   ],
 };
+// Which inputs belong to a side bay: hidden, and their counts set to 0, when
+// the layout leaves that bay out.
+const SIDE = { left: ["shelves", "tune-left"], right: ["drawers", "trays", "tune-right"] };
+const ANY_SIDE = ["height", "depth", "tune-drop"];
+const TEXTS = {
+  storage: {
+    full: BASE.storage,
+    left: "Side shelving",
+    right: "Drawers and paper trays beside the desk",
+    desk: "None (desk only)",
+  },
+  hardware: {
+    full: BASE.hardware,
+    left: "Folding mechanism",
+    right: BASE.hardware,
+    desk: "Folding mechanism",
+  },
+};
+// Make the brief fit its layout: no storage in a missing bay, width in range.
+// Counts come back at the standard size when a bay returns.
+function fit(before) {
+  const has = bays(brief),
+    had = before ? bays({ layout: before }) : has,
+    std = PRESETS["Standard · 2200"];
+  for (const [side, keys] of Object.entries(SIDE))
+    for (const k of keys.filter((k) => !k.startsWith("tune-")))
+      if (!has[side]) brief[k] = 0;
+      else if (!had[side]) brief[k] = std[k];
+  for (const side of ["left", "right"]) if (!has[side]) delete tune[side];
+  // Storage and hardware text follow the layout unless someone has written their own.
+  for (const [k, texts] of Object.entries(TEXTS))
+    if (before && brief[k] === texts[before]) brief[k] = texts[brief.layout];
+  const [lo, hi] = widthRange(brief);
+  brief.width = Math.min(hi, Math.max(lo, brief.width || lo));
+}
+// Show only the inputs the layout uses; width limits follow the layout.
+function shown() {
+  const has = bays(brief),
+    any = has.left || has.right;
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    const side = Object.keys(SIDE).find((s) => SIDE[s].includes(el.name)),
+      box = el.closest("label");
+    if (box) box.hidden = !!((side && !has[side]) || (ANY_SIDE.includes(el.name) && !any));
+  }
+  const w = form.elements.width,
+    [lo, hi] = widthRange(brief);
+  w.min = lo;
+  w.max = hi;
+  w.parentElement.querySelector(".chint").textContent = lo + "–" + hi;
+}
 let brief, tune, closed, saved, stock, current, view;
 // A handle dragged in the 3D view: try the value through the fine-tune
 // field, keep it only if the layout still builds.
@@ -124,17 +176,21 @@ function layout() {
         onclick: () => {
           brief = { ...brief, ...PRESETS[name] };
           tune = {};
+          fit();
           fill();
           update();
         },
       }),
     );
+  const layoutSelect = node("select", { name: "layout" });
+  for (const [v, t] of layouts) layoutSelect.append(new Option(t, v));
   const tuneGrid = node("div", { className: "cgrid" });
   for (const [k, label] of TUNE) {
     const [min, max] = range(k);
     tuneGrid.append(number("tune-" + k, label, min, max, 5));
   }
   form.replaceChildren(
+    group("Layout", node("label", {}, "Which bays beside the desk", layoutSelect)),
     group("Start from", chips),
     group("Sizes · mm", node("div", { className: "cgrid" }, ...SIZES.map((s) => number(...s)))),
     group(
@@ -193,7 +249,8 @@ function fill() {
   }
 }
 function read() {
-  const width = brief.width;
+  const width = brief.width,
+    before = brief.layout;
   for (const el of form.elements) {
     if (!el.name) continue;
     if (el.name.startsWith("tune-")) {
@@ -210,6 +267,12 @@ function read() {
     delete tune.right;
     for (const k of ["left", "right"]) form.elements["tune-" + k].value = "";
   }
+  // New layout: clear storage in a bay that went, bring it back when it returns.
+  if (brief.layout !== before) {
+    fit(before);
+    fill();
+  }
+  shown();
 }
 // Layout and price for a brief, using the shared defaults plus fine-tune values.
 function priced(b) {
@@ -235,13 +298,15 @@ function update() {
     const g = FSGeometry.model(p, m.parts);
     if (view) view.update(g, closed);
     else $("callDrawing").innerHTML = FSGeometry.svg(g, closed);
-    const top = Math.max(g.mount + p.centreH, g.sides + p.height);
+    const sides = p.left || p.right,
+      top = Math.max(g.mount + p.centreH, sides ? g.sides + p.height : 0),
+      bottom = sides ? Math.min(g.mount, g.sides) : g.mount;
     $("callDims").replaceChildren(
       ...[
         ["Width", p.left + p.centre + p.right + " mm"],
-        ["Bays", p.left + " / " + p.centre + " / " + p.right],
+        ["Bays", sides ? [p.left, p.centre, p.right].filter(Boolean).join(" / ") : "Desk only"],
         ["Worktop", p.desktop + " mm"],
-        ["Unit spans", Math.min(g.mount, g.sides) + "–" + top + " mm"],
+        ["Unit spans", bottom + "–" + top + " mm"],
       ].map(([k, v]) => node("div", {}, node("small", { textContent: k }), node("b", { textContent: v }))),
     );
     const flap = m.parts.find((v) => v.name === "Worktop flap");
@@ -259,9 +324,9 @@ function update() {
     const addons = [];
     const led = delta({ led: !brief.led });
     if (led != null) addons.push((brief.led ? "LED included · remove " : "Add LED ") + (brief.led ? "−" : "+") + money(Math.abs(led)));
-    const drawer = brief.drawers < range("drawers")[1] ? delta({ drawers: brief.drawers + 1 }) : null;
+    const drawer = bays(brief).right && brief.drawers < range("drawers")[1] ? delta({ drawers: brief.drawers + 1 }) : null;
     if (drawer != null) addons.push("Extra drawer +" + money(drawer));
-    const wider = brief.width + 200 <= 2800 ? delta({ width: brief.width + 200 }) : null;
+    const wider = brief.width + 200 <= widthRange(brief)[1] ? delta({ width: brief.width + 200 }) : null;
     if (wider != null)
       addons.push("200 mm wider " + (wider > 0 ? "+" + money(wider) : "· same sheets, same price"));
     $("callAddons").replaceChildren(...addons.map((t) => node("div", { textContent: t })));

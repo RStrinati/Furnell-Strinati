@@ -203,6 +203,9 @@ async function openProject(id) {
     " · " +
     (x.rates.approved === 1 ? "Review supplier basis" : "Sample rates only");
   $("summary").textContent = [
+    x.brief.product === "FS02" && x.brief.layout && x.brief.layout !== "full"
+      ? $("brief").elements.layout.selectedOptions[0]?.textContent
+      : "",
     x.brief.material,
     x.brief.storage,
     x.brief.desktop ? "Desktop " + x.brief.desktop + " mm" : "",
@@ -395,6 +398,7 @@ form.onsubmit = (e) => {
       x.design &&
       [
         "product",
+        "layout",
         "width",
         "height",
         "depth",
@@ -404,7 +408,7 @@ form.onsubmit = (e) => {
         "desktop",
         "led",
         "material",
-      ].some((k) => brief[k] !== x.brief[k]) &&
+      ].some((k) => brief[k] !== (k === "layout" ? (x.brief.layout ?? "full") : x.brief[k])) &&
       !confirm(
         "Replace the working design with the revised brief? Frozen quotes will remain.",
       )

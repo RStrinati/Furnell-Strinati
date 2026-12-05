@@ -333,7 +333,8 @@ export async function operations(api, store, e, path, d, email) {
     const p = initial(b, r),
       tune = d.tune && typeof d.tune === "object" ? d.tune : {};
     for (const k of ["left", "right", "centreH", "drop", "leaf", "depth", "cornerR", "notch", "grommets", "grommetD"])
-      if (tune[k] != null) {
+      // A bay left out of the layout stays at 0 mm.
+      if (tune[k] != null && !((k === "left" || k === "right") && p[k] === 0)) {
         check(Number.isFinite(tune[k]), "Check " + k);
         p[k] = tune[k];
       }

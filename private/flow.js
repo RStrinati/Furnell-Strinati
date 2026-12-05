@@ -11,6 +11,8 @@ import {
   importBuild,
   importDefaults,
   importCost,
+  layouts,
+  bays,
 } from "./calculator.js";
 import { viewer } from "./view3d.js";
 const el = (id) => document.getElementById(id),
@@ -113,10 +115,15 @@ function summary() {
     ? "Test project · Issue disabled"
     : x.stage;
   el("dimension").replaceChildren();
+  const sides = !desk || (b.layout ?? "full") !== "desk";
   for (const [label, value] of [
     ["Width", b.width],
-    [desk ? "Side bay height" : "Height", b.height],
-    [desk ? "Side depth" : "Depth", b.depth],
+    ...(sides
+      ? [
+          [desk ? "Side bay height" : "Height", b.height],
+          [desk ? "Side depth" : "Depth", b.depth],
+        ]
+      : [["Worktop height", b.desktop]]),
   ]) {
     const item = node("div");
     item.append(node("small", label), node("b", value + " mm"));
@@ -139,6 +146,7 @@ function summary() {
     node(
       "p",
       [
+        desk && (layouts.find(([k]) => k === (b.layout ?? "full")) || [, ""])[1],
         b.drawers + " drawers",
         b.shelves + " shelves",
         desk && b.trays + " paper dividers",
@@ -775,13 +783,18 @@ function designPage() {
   const output = node("div"),
     locked = node("div"),
     error = node("div");
+  // Layout comes from the brief; a bay it leaves out stays at 0 mm.
+  params.layout ??= "full";
+  const has = bays(params),
+    sideKeys = [has.left && ["left", "Left storage (mm)"], has.right && ["right", "Printer bay (mm)"]].filter(Boolean);
   panel.append(
     node("h2", "Bay layout"),
+    node("p", (layouts.find(([k]) => k === params.layout) || [, ""])[1]),
     node(
       "p",
-      "Set the two side widths. The desk fills the remaining space within " +
-        b.width +
-        " mm.",
+      sideKeys.length
+        ? "Set the side " + (sideKeys.length > 1 ? "widths" : "width") + ". The desk fills the remaining space within " + b.width + " mm. Change the layout on the call sheet or brief."
+        : "Desk only: the desk is the full " + b.width + " mm. Change the layout on the call sheet or brief.",
     ),
   );
   const group = (where, items) =>
@@ -805,21 +818,22 @@ function designPage() {
         refresh();
       },
     );
-  group(panel, [
-    ["left", "Left storage (mm)"],
-    ["right", "Printer bay (mm)"],
-  ]);
+  if (sideKeys.length) group(panel, sideKeys);
   group(panel, [
     ["centreH", "Centre box height (mm)"],
-    ["drop", "Side bays below centre (mm)"],
+    ...(sideKeys.length ? [["drop", "Side bays below centre (mm)"]] : []),
   ]);
   panel.append(locked, error, output);
   const sizes = details(panel, "Desktop, drawers & clearances");
   group(sizes, [
     ["leaf", "Fold-down depth (mm)"],
     ["depth", "Centre box depth (mm)"],
-    ["drawer", "Drawer pitch (mm)"],
-    ["clearance", "Runner gap per side (mm)"],
+    ...(has.right
+      ? [
+          ["drawer", "Drawer pitch (mm)"],
+          ["clearance", "Runner gap per side (mm)"],
+        ]
+      : []),
   ]);
   const shape = details(panel, "Worktop shape & cable access");
   group(shape, [
@@ -867,13 +881,15 @@ function designPage() {
         "Worktop above floor",
         params.desktop + " mm",
       ),
-      line(
-        "Underside: centre / side bays",
-        FSGeometry.mountHeight(params) +
-          " / " +
-          (FSGeometry.mountHeight(params) - params.drop) +
-          " mm above floor",
-      ),
+      sideKeys.length
+        ? line(
+            "Underside: centre / side bays",
+            FSGeometry.mountHeight(params) +
+              " / " +
+              (FSGeometry.mountHeight(params) - params.drop) +
+              " mm above floor",
+          )
+        : line("Underside of the centre box", FSGeometry.mountHeight(params) + " mm above floor"),
     );
     error.replaceChildren();
     model = null;

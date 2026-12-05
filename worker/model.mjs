@@ -9,6 +9,7 @@ import {
   defaults,
   importBuild,
   importCost,
+  bays,
 } from "../dist/engines.mjs";
 import { SPECS, briefProblems } from "../dist/rules.js";
 // One FS02 product specification, shared with the call sheet (rules.js).
@@ -32,6 +33,8 @@ export function migrate(p, b) {
   // Before worktop shaping: a plain rectangular flap.
   for (const k of ["cornerR", "notch", "grommets", "grommetD"])
     if (q[k] == null) q[k] = fields.find((f) => f[0] === k)[2];
+  // Before layouts: every design had both side bays.
+  q.layout ??= "full";
   return q;
 }
 export const csv = (rows) =>
@@ -53,9 +56,13 @@ export const initial = (b, rates = {}) => defaults(b, rates);
 export function study(b, p0, stock) {
   const p = migrate(p0, b);
   check(p && typeof p === "object", "Invalid design");
+  // A side bay left out of the layout must be 0 mm; every other value in range.
+  const layout = b.layout ?? "full";
+  check(p.layout === layout, "Update the brief first to change the layout");
+  const has = bays(p);
   for (const [k, label, , min, max] of fields)
     check(
-      Number.isFinite(p[k]) && p[k] >= min && p[k] <= max,
+      Number.isFinite(p[k]) && ((k in has && !has[k]) ? p[k] === 0 : p[k] >= min && p[k] <= max),
       "Check " + label,
     );
   check(

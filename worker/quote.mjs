@@ -76,8 +76,10 @@ export function pdf(s, issued = false) {
   );
   line(
     537,
-    [b.width, b.height, b.depth].join(" x ") +
-      " mm   /   " +
+    (b.product === "FS02" && b.layout === "desk"
+      ? b.width + " mm wide"
+      : [b.width, b.height, b.depth].join(" x ") + " mm") +
+      "   /   " +
       (b.verified ? "Measurements checked" : "Provisional dimensions"),
   );
   if (b.product === "CUSTOM")
@@ -87,9 +89,16 @@ export function pdf(s, issued = false) {
         ? s.design.panels + " CNC-cut panels    Designed to your brief and drawings"
         : "Designed to your brief and drawings",
     );
+  else if (b.product === "FS02" && b.layout === "desk")
+    line(510, "Desk only, no side bays" + (b.led ? "    Integrated LED" : ""));
   else
     line(
       510,
+      (b.product === "FS02" && b.layout === "left"
+        ? "With shelving bay    "
+        : b.product === "FS02" && b.layout === "right"
+          ? "With printer bay    "
+          : "") +
       "Drawers " +
         b.drawers +
         "    Shelves " +

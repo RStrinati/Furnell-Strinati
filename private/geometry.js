@@ -46,11 +46,13 @@
       take(name, [x, y, z + base], size, role);
       components.at(-1).base = base;
     };
+    // A side bay left out of the layout has width 0 and no parts.
     for (const [name, x, w, d, h, z0] of [
       ["Left", 0, L, W, H, ZS],
       ["Centre", L, C, D, HC, ZC],
       ["Right", L + C, R, W, H, ZS],
     ]) {
+      if (!w) continue;
       base = z0;
       put(name + " back", [x, 0, 0], [w, 12, h]);
       put(name + " side", [x, 12, 0], [18, d, h]);
@@ -59,7 +61,7 @@
       put(name + " top / bottom", [x + 18, 12, h - 18], [w - 36, d, 18]);
     }
     base = ZS;
-    for (let i = 0; i < p.shelves; i++)
+    for (let i = 0; L && i < p.shelves; i++)
       put(
         "Left shelf",
         [18, 12, ((i + 1) * H) / (p.shelves + 1) - 9],
@@ -77,11 +79,13 @@
       G = p.clearance,
       run = W - 30,
       inside = w - 2 * G;
-    put("Printer platform", [x, 12, 18 + N * A + 18], [w, W, 18]);
-    put("Tray base", [x, 12, H - 18 - 72 * (T + 1)], [w, W, 18]);
-    for (let i = 0; i < T; i++)
+    if (R) {
+      put("Printer platform", [x, 12, 18 + N * A + 18], [w, W, 18]);
+      put("Tray base", [x, 12, H - 18 - 72 * (T + 1)], [w, W, 18]);
+    }
+    for (let i = 0; R && i < T; i++)
       put("Paper divider", [x, 12, H - 18 - 72 * (i + 1)], [w, W - 20, 12]);
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; R && i < N; i++) {
       const z = 18 + i * A;
       put("Drawer face", [x + 3, 12 + W, z + 1.5], [w - 6, 18, A - 3]);
       put("Drawer side", [x + G, 12 + 15, z + 6], [12, run, A - 30]);
@@ -161,12 +165,13 @@
       ZC = m.mount,
       ZS = m.sides ?? ZC,
       HC = m.centreHeight ?? p.height;
-    const list = [
-      { key: "left", label: "Left bay", at: [L, 12 + W, ZS + p.height], axis: 0, sign: 1 },
-      { key: "right", label: "Printer bay", at: [L + C, 12 + W, ZS + p.height], axis: 0, sign: -1 },
-      { key: "centreH", label: "Centre box height", at: [L + C / 2, 12 + D, ZC + HC], axis: 2, sign: 1 },
-      { key: "drop", label: "Side bays below centre", at: [L / 2, 12 + W, ZS], axis: 2, sign: -1 },
-    ];
+    const R = p.right,
+      list = [{ key: "centreH", label: "Centre box height", at: [L + C / 2, 12 + D, ZC + HC], axis: 2, sign: 1 }];
+    // Bay handles only for the side bays in the layout.
+    if (L) list.push({ key: "left", label: "Left bay", at: [L, 12 + W, ZS + p.height], axis: 0, sign: 1 });
+    if (R) list.push({ key: "right", label: "Printer bay", at: [L + C, 12 + W, ZS + p.height], axis: 0, sign: -1 });
+    if (L || R)
+      list.push({ key: "drop", label: "Side bays below centre", at: [L ? L / 2 : L + C + R / 2, 12 + W, ZS], axis: 2, sign: -1 });
     if (!closed)
       list.push({ key: "leaf", label: "Worktop depth", at: [L + C / 2, 12 + D + p.leaf, ZC + 36], axis: 1, sign: 1 });
     return list.map((h) => ({ ...h, value: p[h.key] }));
@@ -446,19 +451,21 @@
       ["Centre", p.centre, p.depth, HC],
       ["Right", p.right, p.wing, p.height],
     ])
-      step(bay + " box", [ids(bay + " side"), ids(bay + " top / bottom"), ids(bay + " back")], [
-        "Outside size " + width + " W × " + h + " H × " + (depth + 12) + " D mm including the 12 mm back.",
-        "Fix top and bottom between the sides, then fit the back. Check the diagonals match before the glue sets.",
-      ]);
-    if (p.shelves)
+      if (width)
+        step(bay + " box", [ids(bay + " side"), ids(bay + " top / bottom"), ids(bay + " back")], [
+          "Outside size " + width + " W × " + h + " H × " + (depth + 12) + " D mm including the 12 mm back.",
+          "Fix top and bottom between the sides, then fit the back. Check the diagonals match before the glue sets.",
+        ]);
+    if (p.left && p.shelves)
       step("Left shelves", [ids("Left shelf")], [
         "Shelf tops at " + above("Left shelf").join(", ") + " mm above the box underside.",
       ]);
-    step("Printer bay fit-out", [ids("Printer platform"), ids("Tray base"), ids("Paper divider")], [
-      "Printer platform top at " + above("Printer platform")[0] + " mm, tray base top at " + above("Tray base")[0] + " mm above the box underside.",
-      p.trays ? "Paper dividers at " + above("Paper divider").join(", ") + " mm." : "No paper dividers.",
-    ]);
-    if (p.drawers)
+    if (p.right)
+      step("Printer bay fit-out", [ids("Printer platform"), ids("Tray base"), ids("Paper divider")], [
+        "Printer platform top at " + above("Printer platform")[0] + " mm, tray base top at " + above("Tray base")[0] + " mm above the box underside.",
+        p.trays ? "Paper dividers at " + above("Paper divider").join(", ") + " mm." : "No paper dividers.",
+      ]);
+    if (p.right && p.drawers)
       step("Drawers", [ids("Drawer side"), ids("Drawer box end"), ids("Drawer bottom"), ids("Drawer face")], [
         p.drawers + " drawers at " + p.drawer + " mm pitch. Allow " + p.clearance + " mm per side for runners.",
         "Assemble the boxes square, fit the runners, then fit the faces with a 3 mm gap between them.",
@@ -466,15 +473,24 @@
     step("Monitor header shelf", [ids("Monitor header shelf")], [
       "Fit inside the centre box, top at " + above("Monitor header shelf")[0] + " mm above the box underside.",
     ]);
+    const sides = [p.left && "left", p.right && "right"].filter(Boolean),
+      boxes = sides.length === 2 ? "Left and right boxes" : sides.length ? sides[0][0].toUpperCase() + sides[0].slice(1) + " box" : "";
     step("Mark the wall", [], [
       "Centre box: underside " + Z + " mm, top " + (Z + HC) + " mm above the finished floor.",
-      "Left and right boxes: underside " + S + " mm, top " + (S + p.height) + " mm above the finished floor.",
-      "Overall width " + (p.left + p.centre + p.right) + " mm: left box " + p.left + ", centre " + p.centre + ", right " + p.right + ".",
+      ...(boxes ? [boxes + ": underside " + S + " mm, top " + (S + p.height) + " mm above the finished floor."] : []),
+      sides.length
+        ? "Overall width " + (p.left + p.centre + p.right) + " mm: " +
+          [p.left && "left box " + p.left, "centre " + p.centre, p.right && "right " + p.right].filter(Boolean).join(", ") + "."
+        : "Overall width " + p.centre + " mm (desk only).",
       "Find the studs or check the masonry, and confirm a fixing that suits the wall before drilling. Check for services.",
     ]);
-    step("Hang the boxes", [], [
-      "Hang the centre box first, level both ways, then the left and right boxes tight to it at their own marked height.",
-      "Screw adjacent sides together and fix through the backs at the marked fixing points.",
+    step(sides.length ? "Hang the boxes" : "Hang the box", [], [
+      sides.length
+        ? "Hang the centre box first, level both ways, then the " + sides.join(" and ") + " box" + (sides.length > 1 ? "es" : "") + " tight to it at " + (sides.length > 1 ? "their" : "its") + " own marked height."
+        : "Hang the centre box level both ways.",
+      sides.length
+        ? "Screw adjacent sides together and fix through the backs at the marked fixing points."
+        : "Fix through the back at the marked fixing points.",
     ]);
     const flap = m.components.find((c) => c.name === "Worktop flap");
     step("Worktop flap", [ids("Worktop flap")], [
@@ -492,7 +508,7 @@
         "Fit the LED strip and driver, run cables to the outlet, and check that the flap closes without pinching them.",
       ]);
     step("Final checks and handover", [], [
-      "Flap level and stays secure; drawers run smoothly; all fixings tight; labels removed; surfaces cleaned.",
+      "Flap level and stays secure; " + (p.right && p.drawers ? "drawers run smoothly; " : "") + "all fixings tight; labels removed; surfaces cleaned.",
       "Take photos, and show the client how to open, close and look after the unit.",
     ]);
     return steps;

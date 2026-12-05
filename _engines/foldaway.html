@@ -36,21 +36,32 @@ function worktop(p,a,d){
  const note=[R&&'R'+R+' front corners',N&&N+' x '+ND+' cable notch centred on hinge edge',n&&n+' x '+G+' dia. grommet holes '+cv+' from hinge edge'].filter(Boolean).join('; ');
  return {a,d,segs,holes,features:(R?1:0)+(N?1:0)+n,note}
 }
+// Layouts: which side bays sit beside the desk. A bay that is left out has width 0.
+const layouts=[['full','Full · shelving, desk, printer bay'],['left','Desk + shelving (left)'],['right','Desk + drawers & printer (right)'],['desk','Desk only']];
+function bays(p){
+ const s={full:[1,1],left:[1,0],right:[0,1],desk:[0,0]}[p.layout??'full'];
+ if(!s)throw Error('Choose a layout');
+ return {left:!!s[0],right:!!s[1]}
+}
 function build(p){
- const {left:L,centre:C,right:R,height:H,depth:D,wing:W,leaf:F,drawers:N,trays:T,drawer:A,clearance:G,kerf:K,trim:M}=p;
+ const {left:L,centre:C,right:R,height:H,depth:D,wing:W,leaf:F,drawers:N,trays:T,drawer:A,clearance:G,kerf:K,trim:M}=p,has=bays(p);
  // Centre box: flap and monitor zone, underside at worktop height. Side bays hang 'drop' below it.
  const HC=p.centreH??H,parts=[],sheets=[],b=18,w=R-36,inside=w-2*G,run=W-30;
+ if(has.left!==(L>0)||has.right!==(R>0))throw Error('The bay widths do not match the layout. A bay that is left out must be 0 mm.');
+ if(!has.left&&p.shelves)throw Error('Shelves need the left bay. Set shelves to 0 or choose a layout with shelving.');
+ if(!has.right&&(N||T))throw Error('Drawers and paper dividers need the printer bay. Set them to 0 or choose a layout with the printer bay.');
  function add(name,a,d,t=18,n=1){
  if(Math.min(a,d)<=0)throw Error('Invalid size for '+name);
  for(let j=0;j<n;j++)parts.push({id:'P'+String(parts.length+1).padStart(2,'0'),name,a,d,t})}
- for(const [name,width,depth,h] of [['Left',L,W,H],['Centre',C,D,HC],['Right',R,W,H]]){
+ for(const [name,width,depth,h] of [has.left&&['Left',L,W,H],['Centre',C,D,HC],has.right&&['Right',R,W,H]].filter(Boolean)){
  add(name+' back',Math.max(width,h),Math.min(width,h),12);add(name+' side',h,depth,b,2);add(name+' top / bottom',width-36,depth,b,2)}
- add('Left shelf',L-36,W,b,p.shelves);add('Worktop flap',C-42,F);add('Monitor header shelf',C-36,D);
- add('Printer platform',w,W);add('Tray base',w,W);add('Paper divider',w,W-20,12,T);
+ if(has.left)add('Left shelf',L-36,W,b,p.shelves);
+ add('Worktop flap',C-42,F);add('Monitor header shelf',C-36,D);
+ if(has.right){add('Printer platform',w,W);add('Tray base',w,W);add('Paper divider',w,W-20,12,T)}
  if(N){add('Drawer face',w-6,A-3,b,N);add('Drawer side',run,A-30,12,2*N);add('Drawer box end',inside-24,A-30,12,2*N);add('Drawer bottom',inside,run,6,N)}
- if(H-36-N*A-36-72*T<420)throw Error('Increase height or reduce drawers / paper slots to leave space for printer and books.');
- if(F+60>HC-36||L-36<30||C-42<100)throw Error('Check the opening and flap dimensions. The centre box must be at least the flap depth + 96 mm tall.');
- if(p.desktop&&(p.drop||0)>p.desktop-36-100)throw Error('The side bays would come within 100 mm of the floor. Reduce the drop.');
+ if(has.right&&H-36-N*A-36-72*T<420)throw Error('Increase height or reduce drawers / paper slots to leave space for printer and books.');
+ if(F+60>HC-36||(has.left&&L-36<30)||C-42<100)throw Error('Check the opening and flap dimensions. The centre box must be at least the flap depth + 96 mm tall.');
+ if((has.left||has.right)&&p.desktop&&(p.drop||0)>p.desktop-36-100)throw Error('The side bays would come within 100 mm of the floor. Reduce the drop.');
  {const v=parts.find(v=>v.name==='Worktop flap'),s=worktop(p,v.a,v.d);if(s.features)v.shape=s}
  return nest(parts,p)
 }
@@ -98,9 +109,14 @@ function estimateFrom(a,gst){
 // Default F/S 02 layout for a brief. Shared by Studio's server and call sheet.
 function defaults(b,r={}){
  const p=Object.fromEntries(fields.map(([k,,v])=>[k,v])),num=v=>typeof v==='number'&&Number.isFinite(v),pct=(v,d)=>num(v)?Math.round(v*10000)/100:d;
- const centre=Math.min(1180,Math.round(b.width*6/11)),right=Math.round(b.width*3/11),centreH=Math.max(p.centreH,p.leaf+120);
- const drop=Math.max(0,Math.min(b.height-centreH,b.desktop-36-100,1200));
- return {...p,centreH,drop,left:b.width-centre-right,centre,right,height:b.height,wing:b.depth,depth:Math.min(200,b.depth),shelves:b.shelves,trays:b.trays,drawers:b.drawers,desktop:b.desktop,led:b.led,
+ const layout=b.layout??'full',has=bays({layout}),centreH=Math.max(p.centreH,p.leaf+120);
+ // Full: desk about 6/11 of the width (up to 1180), printer bay 3/11, shelving the rest.
+ // One side bay: desk about 2/3 (up to 1180), the bay the rest (up to 1100). Desk only: the whole width.
+ let left=0,right=0,centre=b.width;
+ if(has.left&&has.right){centre=Math.min(1180,Math.round(b.width*6/11));right=Math.round(b.width*3/11);left=b.width-centre-right}
+ else if(has.left||has.right){const side=Math.min(1100,b.width-Math.min(1180,Math.round(b.width*2/3)));centre=b.width-side;if(has.left)left=side;else right=side}
+ const drop=has.left||has.right?Math.max(0,Math.min(b.height-centreH,b.desktop-36-100,1200)):0;
+ return {...p,layout,centreH,drop,left,centre,right,height:b.height,wing:b.depth,depth:Math.min(200,b.depth),shelves:b.shelves,trays:b.trays,drawers:b.drawers,desktop:b.desktop,led:b.led,
  design:num(r.design)?r.design:p.design,shop:num(r.shop)?r.shop+b.drawers:p.shop,install:num(r.install)?r.install:p.install,risk:pct(r.risk,p.risk),margin:pct(r.margin,p.margin)}
 }
 function cutCSV(m,ref,released){

@@ -1,5 +1,5 @@
 import "../dist/geometry.js";
-import { build, cutCSV, importBuild } from "../dist/engines.mjs";
+import { build, cutCSV, importBuild, layouts } from "../dist/engines.mjs";
 import { check } from "./auth.mjs";
 import { migrate } from "./model.mjs";
 // Workshop files for a frozen F/S 02 quotation revision. Everything is
@@ -41,12 +41,18 @@ export function workshop(kind, snap, released, files) {
       ? '<p class="ok">Released for manufacture. Parts match the accepted quotation ' + esc(snap.ref) + ".</p>"
       : '<p class="flag">Pre-release copy. Do not cut or install from this document until the job is released for manufacture.</p>') +
     "<h2>Key dimensions</h2><table>" +
+    rows(["Layout", (layouts.find(([k]) => k === (p.layout ?? "full")) || [, "Full"])[1]]) +
     rows(["Overall width", p.left + p.centre + p.right + " mm"]) +
-    rows(["Bays (left / centre / right)", p.left + " / " + p.centre + " / " + p.right + " mm"]) +
-    rows(["Box height (side bays / centre)", p.height + " / " + m.centreHeight + " mm"]) +
-    rows(["Underside above floor (side bays / centre)", m.sides + " / " + m.mount + " mm"]) +
-    rows(["Open worktop surface above floor", m.mount + 36 + " mm"]) +
-    rows(["Side / centre depth (excluding 12 mm backs)", p.wing + " / " + p.depth + " mm"]) +
+    (p.left || p.right
+      ? rows(["Bays (left / centre / right)", p.left + " / " + p.centre + " / " + p.right + " mm"]) +
+        rows(["Box height (side bays / centre)", p.height + " / " + m.centreHeight + " mm"]) +
+        rows(["Underside above floor (side bays / centre)", m.sides + " / " + m.mount + " mm"]) +
+        rows(["Open worktop surface above floor", m.mount + 36 + " mm"]) +
+        rows(["Side / centre depth (excluding 12 mm backs)", p.wing + " / " + p.depth + " mm"])
+      : rows(["Centre box height", m.centreHeight + " mm"]) +
+        rows(["Underside above floor", m.mount + " mm"]) +
+        rows(["Open worktop surface above floor", m.mount + 36 + " mm"]) +
+        rows(["Centre depth (excluding 12 mm back)", p.depth + " mm"])) +
     rows(["Flap depth", p.leaf + " mm"]) +
     rows(["Worktop shape", layout.parts.find((v) => v.name === "Worktop flap").shape?.note || "Rectangular, square corners"]) +
     rows(["Material", snap.brief.material + (snap.brief.finish ? " · " + snap.brief.finish : "")]) +
