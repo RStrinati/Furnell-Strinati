@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en-AU">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Projects · F/S Studio</title
+  ><link rel="stylesheet" href="/style.css" />
+  <header>
+    <b>F/S</b> Furnell Strinati
+    <span>Private studio &nbsp; / &nbsp; Melbourne</span>
+  </header>
+  <div id="notice" role="status">Loading projects…</div>
+  <main>
+    <aside>
+      <h1>Projects</h1>
+      <input
+        id="search"
+        type="search"
+        placeholder="Search name or job"
+        aria-label="Search projects"
+      /><select id="stage" aria-label="Filter stage">
+        <option value="">All stages</option>
+      </select>
+      <div id="list"></div>
+      <button id="reload">Refresh register</button>
+      <a href="/auth/google" id="connect" hidden>Connect Google</a>
+    </aside>
+    <article id="project" hidden>
+      <small id="meta"></small>
+      <h1 id="name"></h1>
+      <p id="contact"></p>
+      <details>
+        <summary>Enquiry notes</summary>
+        <p id="notes"></p>
+      </details>
+      <section>
+        <h2>01 &nbsp; Consultation</h2>
+        <div id="events"></div>
+        <div class="grid">
+          <label
+            >Founder<select id="who">
+              <option>Rico</option>
+              <option>Patrick</option>
+            </select></label
+          ><label
+            >Melbourne time · 20 minutes<input id="time" type="datetime-local"
+          /></label>
+        </div>
+        <button id="check">Check availability</button>
+        <button id="book">Book consultation</button> <span id="free"></span>
+        <p>Private calendar entry. No invitations or notifications.</p>
+      </section>
+      <section>
+        <h2>02 &nbsp; Design brief</h2>
+        <form id="brief" autocomplete="off">
+          <div class="grid" id="fields">
+            <label
+              >Product<select name="product">
+                <option value="FS02">F/S 02 · Folding workstation</option>
+                <option value="FS01">F/S 01 · Entertainment unit</option>
+              </select></label
+            >
+          </div>
+          <label
+            >Consultation notes<textarea
+              name="notes"
+              maxlength="1200"
+            ></textarea>
+          </label>
+          <label
+            ><input type="checkbox" name="led" /> Integrated LED lighting</label
+          >
+          <label
+            ><input type="checkbox" name="verified" /> Site dimensions
+            verified</label
+          ><button>Save brief</button>
+        </form>
+      </section>
+      <section id="tools">
+        <h2>03 &nbsp; Quick Quote</h2>
+        <h3 id="price"></h3>
+        <p id="basis"></p>
+        <button id="quick">Open Quick Quote</button>
+        <h2>04 &nbsp; Design</h2>
+        <p id="summary"></p>
+        <button id="design">Open design</button>
+        <h2>05 &nbsp; Formal quotation</h2>
+        <p>
+          Save a design to prepare a draft. Approval records issue internally.
+          Nothing is emailed.
+        </p>
+        <button id="draft">Prepare draft revision</button>
+        <div id="revisions"></div>
+      </section>
+    </article>
+    <div id="intro">
+      <h1>Studio</h1>
+      Select a project to view its consultation, design and quotations.
+    </div>
+  </main>
+  <dialog id="editor">
+    <nav>
+      <button id="close">Back to project</button> <span id="caption"></span>
+      <button id="save">Save design</button>
+    </nav>
+    <iframe title="Studio design tools" id="frame"></iframe>
+  </dialog>
+  <script src="/app.js"></script>
+</html>

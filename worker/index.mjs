@@ -1,0 +1,118 @@
+import { founder, google, origin, check, owner } from "./auth.mjs";
+import { operations } from "./operations.mjs";
+function secure(response) {
+  const r = new Response(response.body, response);
+  r.headers.set("Cache-Control", "private, no-store");
+  r.headers.set("Referrer-Policy", "no-referrer");
+  r.headers.set("X-Content-Type-Options", "nosniff");
+  r.headers.set(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'",
+  );
+  return r;
+}
+export class Studio {
+  constructor(ctx, env) {
+    this.store = ctx.storage;
+    this.env = env;
+    this.tail = Promise.resolve();
+  }
+  fetch(req) {
+    const task = this.tail.then(async () => {
+      try {
+        const email = req.headers.get("x-studio-user");
+        const api = await google(this.store, this.env, req, email);
+        if (api instanceof Response) return api;
+        const result = await operations(
+          api,
+          this.store,
+          this.env,
+          new URL(req.url).pathname.slice(4),
+          req.method === "POST" ? await req.json() : {},
+          email,
+        );
+        return result instanceof Response ? result : Response.json(result);
+      } catch (err) {
+        return Response.json(
+          {
+            error: err.status
+              ? err.message
+              : "Studio unavailable. Reload and check the Google connection.",
+          },
+          { status: err.status || 500 },
+        );
+      }
+    });
+    this.tail = task.catch(() => {});
+    return task;
+  }
+}
+function send(e, r, user) {
+  const h = new Headers(r.headers);
+  h.set("x-studio-user", user);
+  h.delete("Cf-Access-Jwt-Assertion");
+  return e.STUDIO.get(e.STUDIO.idFromName("operations")).fetch(
+    new Request(r, { headers: h }),
+  );
+}
+export default {
+  async fetch(r, e) {
+    const u = new URL(r.url),
+      p = u.pathname;
+    const user = u.origin === origin && (await founder(r, e));
+    if (!user) return secure(new Response("Access denied", { status: 403 }));
+    if (p.startsWith("/api/") || p.startsWith("/auth/")) {
+      const read =
+        /^\/(auth\/google(\/callback)?|api\/(jobs|project\/K-\d+|(pdf|estimate)\/K-\d+\/K-\d+-R\d+))$/.test(
+          p,
+        );
+      if (
+        read
+          ? r.method !== "GET"
+          : r.method !== "POST" ||
+            r.headers.get("origin") !== origin ||
+            r.headers.get("content-type") !== "application/json" ||
+            r.headers.get("x-studio") !== "1"
+      )
+        return secure(new Response("Denied", { status: 403 }));
+      if (!read && (await r.clone().arrayBuffer()).byteLength > 60000)
+        return secure(new Response("Too large", { status: 413 }));
+      return secure(await send(e, r, user));
+    }
+    if (
+      [
+        "/studio",
+        "/studio/",
+        "/studio/index.html",
+        "/studio/quote.html",
+        "/studio/foldaway.html",
+      ].includes(p)
+    )
+      return secure(Response.redirect(origin + "/", 302));
+    if (
+      ![
+        "/",
+        "/home.html",
+        "/app.js",
+        "/style.css",
+        "/cabinet.html",
+        "/foldaway.html",
+        "/quote.html",
+      ].includes(p)
+    )
+      return new Response("Not found", { status: 404 });
+    return secure(
+      await e.ASSETS.fetch(origin + (p === "/" ? "/home.html" : p)),
+    );
+  },
+  async scheduled(_, e) {
+    if (e.REGISTER_FORMS === "on") {
+      const r = await send(
+        e,
+        new Request(origin + "/api/sync", { method: "POST", body: "{}" }),
+        owner,
+      );
+      check(r.ok, "Registration failed");
+    }
+  },
+};

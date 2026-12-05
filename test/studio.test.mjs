@@ -1,0 +1,351 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import worker from "../worker/index.mjs";
+import { origin, owner, founder, google } from "../worker/auth.mjs";
+import {
+  intake,
+  initial,
+  study,
+  estimate,
+  slot,
+  local,
+  validate,
+} from "../worker/model.mjs";
+import { appointments, calendar } from "../worker/calendar.mjs";
+import { operations } from "../worker/operations.mjs";
+const brief = {
+  product: "FS02",
+  width: 2200,
+  height: 1200,
+  depth: 350,
+  desktop: 750,
+  drawers: 3,
+  shelves: 3,
+  trays: 3,
+  material: "Birch plywood",
+  finish: "To confirm",
+  storage: "Side storage and paper trays",
+  hardware: "Folding mechanism, drawer runners and integrated LED lighting",
+  budget: "",
+  install: "Wall mounted. Verify support and site conditions.",
+  notes:
+    "Simulated test only. Shelf and divider counts assumed. No release for manufacture.",
+  led: true,
+  verified: false,
+};
+const rates = {
+  boards: 705,
+  cut: 280,
+  kit: 350,
+  runner: 75,
+  design: 4,
+  shop: 13,
+  install: 6,
+  margin: 0.3,
+  risk: 0.1,
+  overhead: 150,
+  gst: 0,
+  approved: 0,
+  identity: 0,
+  E18: 65,
+  E19: 60,
+  E24: 60,
+  F21: 32,
+  D21: 0.25,
+  E21: 60,
+};
+const stock = [
+  ["Code", "Product", "Unit", "CostAUD", "Status"],
+  ...[
+    ["RUNNER", "RUNNER", "pair", 75, "SAMPLE", "", "", "", 0, 0, 0],
+    ["CUT", "CUT", "job", 180, "SAMPLE", "", "", "", 0, 0, 0],
+    ["DELIVERY", "DELIVERY", "job", 100, "SAMPLE", "", "", "", 0, 0, 0],
+    ["PLY18", "PLY18", "sheet", 150, "SAMPLE", "", "", "", 18, 2400, 1200],
+    ["PLY12", "PLY12", "sheet", 100, "SAMPLE", "", "", "", 12, 2400, 1200],
+    ["PLY06", "PLY06", "sheet", 55, "SAMPLE", "", "", "", 6, 2400, 1200],
+    ["FOLD", "FOLD", "job", 180, "SAMPLE", "", "", "", 0, 0, 0],
+    ["LIGHT", "LIGHT", "job", 90, "SAMPLE", "", "", "", 0, 0, 0],
+    ["FINISH", "FINISH", "job", 80, "SAMPLE", "", "", "", 0, 0, 0],
+    ["DESIGN", "DESIGN", "hour", 65, "SAMPLE", "", "", "", 0, 0, 0],
+    ["SHOP", "SHOP", "hour", 60, "SAMPLE", "", "", "", 0, 0, 0],
+    ["INSTALL", "INSTALL", "hour", 60, "SAMPLE", "", "", "", 0, 0, 0],
+    ["OVERHEAD", "OVERHEAD", "job", 150, "SAMPLE", "", "", "", 0, 0, 0],
+  ],
+];
+const id = "K-0001",
+  event = "abcde12345";
+const mockEvent = {
+  id: event,
+  status: "confirmed",
+  summary: "F/S consultation | " + id + " | Rico",
+  etag: "v1",
+  start: { dateTime: "2026-12-07T10:00:00+11:00" },
+  end: { dateTime: "2026-12-07T10:20:00+11:00" },
+};
+const hdr = (s) => s.split("|");
+function fixture() {
+  const sheets = {
+    Jobs: [
+      hdr("Job ID|Received|Client|Email|Phone|Suburb / address|Service|Stage"),
+      [id, "", "Demo", "", "", "", "", "Consultation"],
+    ],
+    Consultations: [
+      hdr("Job ID|Founder|Melbourne date|Local start|Action|Calendar event"),
+      [
+        id,
+        "Rico",
+        "",
+        "",
+        "Booked",
+        "https://www.google.com/calendar/event?eid=" + btoa(event + " example"),
+        "test event ID: " + event,
+      ],
+    ],
+    Schedule: [
+      hdr("Job ID|Activity|Assigned to|Start|End|Status"),
+      [id, "Consultation", "Rico", "", "", "Confirmed", "", "", "", event],
+    ],
+    Quotes: [
+      hdr(
+        "Quote reference|Revision|Job ID|Client|Issued at|Status|Before GST|GST|Total AUD|Estimated job cost|Labour hours|Estimate copy|Client PDF|Frozen snapshot",
+      ),
+    ],
+    "Studio Projects": [hdr("Job ID|Version|Brief|Design|Updated")],
+    "Form Responses 1": [
+      hdr("Timestamp|Name|Email|Address|Phone number|Comments"),
+    ],
+    "Studio Rates": [["FS_RATE", "VALUE"], ...Object.entries(rates)],
+    Prices: stock,
+  };
+  const api = async (path, method, body) => {
+    if (path.endsWith("/" + event)) {
+      assert.equal(method, undefined);
+      return mockEvent;
+    }
+    if (path.includes("batchGet"))
+      return {
+        valueRanges: new URL("https://example.org/" + path).searchParams
+          .getAll("ranges")
+          .map((r) => ({
+            values: sheets[r.split("!")[0].replaceAll("'", "")],
+          })),
+      };
+    assert.ok(path.includes("values:batchUpdate"));
+    assert.equal(body.valueInputOption, "RAW");
+    for (const { range, values } of body.data) {
+      const [, name, col, n] = range
+        .replaceAll("'", "")
+        .match(/^(.+)!([A-Z])(\d+)$/);
+      const row = (sheets[name][n - 1] ??= []);
+      values[0].forEach((v, i) => (row[i + col.charCodeAt(0) - 65] = v));
+    }
+  };
+  const store = new Map();
+  return {
+    sheets,
+    go: (op, data = {}) =>
+      operations(
+        api,
+        store,
+        { GST_REGISTERED: "false" },
+        "/" + op,
+        data,
+        owner,
+      ),
+  };
+}
+test("K-0001 round trip, no duplicate consultation, frozen draft, stale edits blocked", async () => {
+  const { sheets, go } = fixture();
+  const first = await go("project/" + id);
+  assert.equal(first.events[0].start, "2026-12-07T10:00");
+  await assert.rejects(go("book/" + id, { confirm: true }), /existing/);
+  await go("brief/" + id, { brief, version: 0 });
+  const x = await go("project/" + id);
+  assert.deepEqual(x.brief, brief);
+  assert.equal(x.quick.target, 5170);
+  assert.equal(x.quick.range, "AUD 4,650 - 5,700");
+  await assert.rejects(go("brief/" + id, { brief, version: 0 }), /changed/);
+  await go("design/" + id, { version: 1, model: x.initial });
+  const y = await go("project/" + id);
+  assert.equal(y.design.panels, 43);
+  assert.equal(y.design.sheets.length, 6);
+  assert.equal(Math.round(y.design.cost.price), 5170);
+  assert.equal(y.design.cost.sample, true);
+  await go("design/" + id, { version: 2, model: x.initial });
+  for (let i = 0; i < 2; i++) await go("draft/" + id, { version: 2 });
+  for (const k of [
+    "Jobs",
+    "Consultations",
+    "Schedule",
+    "Studio Projects",
+    "Quotes",
+  ])
+    assert.equal(sheets[k].length, 2, k);
+  const ref = id + "-R1";
+  const pdf = await (await go("pdf/" + id + "/" + ref)).text();
+  assert.match(pdf, /DRAFT/);
+  assert.match(pdf, /5170.00/);
+  assert.doesNotMatch(pdf, /3619|source timestamp/);
+  await assert.rejects(
+    go("issue/" + id + "/" + ref, { version: 2, confirm: ref }),
+    /blocked/,
+  );
+  const frozen = sheets.Quotes[1][13];
+  await go("design/" + id, { version: 2, model: { ...x.initial, shop: 17 } });
+  await go("draft/" + id, { version: 3 });
+  assert.equal(sheets.Quotes[2][0], id + "-R2");
+  assert.equal(sheets.Quotes[1][13], frozen);
+});
+test("deduplicates by timestamp/contact, preserves literal text, skips tests", () => {
+  const row = ["01/01/2027 11:00", "Demo", "demo@example.org", "", "", "=1+1"];
+  const a = intake([], [row, row, [...row.slice(0, 5), "test"]]);
+  assert.equal(a.length, 1);
+  assert.equal(intake(a, [row]).length, 0);
+  assert.equal(
+    intake(
+      [
+        [
+          id,
+          "",
+          "",
+          "demo@example.org",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "TEST; source timestamp " + row[0],
+        ],
+      ],
+      [row],
+    ).length,
+    0,
+  );
+});
+test("Melbourne winter, summer and daylight saving ambiguity", () => {
+  for (const date of ["2030-01-02T10:00", "2030-07-02T10:00"])
+    assert.equal(local(new Date(slot(date)[0])), date);
+  assert.throws(() => slot("2030-04-07T02:30"));
+  assert.throws(() => validate({ ...brief, width: -1 }));
+  assert.throws(
+    () => study(brief, { ...initial(brief), left: 400, centre: 1200 }, stock),
+    /exceeds/,
+  );
+});
+test("anonymous, tampered, wrong audience, issuer, identity and expired JWT are denied", async (t) => {
+  const pair = await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign", "verify"],
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ keys: [{ ...jwk, kid: "sample" }] }),
+  );
+  const env = { ACCESS_AUD: "studio" };
+  const base = {
+    iss: "https://muddy-glade-0d08.cloudflareaccess.com",
+    aud: ["studio"],
+    type: "app",
+    sub: "123",
+    email: owner,
+    exp: Date.now() / 1000 + 300,
+  };
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  async function req(overrides = {}, tamper = false) {
+    const message =
+      enc({ alg: "RS256", kid: "sample" }) +
+      "." +
+      enc({ ...base, ...overrides });
+    const signature = Buffer.from(
+      await crypto.subtle.sign(
+        "RSASSA-PKCS1-v1_5",
+        pair.privateKey,
+        Buffer.from(message),
+      ),
+    ).toString("base64url");
+    return new Request(origin + "/api/jobs", {
+      headers: {
+        "Cf-Access-Jwt-Assertion": message + "." + (tamper ? "abc" : signature),
+      },
+    });
+  }
+  assert.equal(await founder(await req(), env), owner);
+  for (const r of [
+    new Request(origin + "/api/jobs"),
+    await req({}, true),
+    await req({ aud: ["other"] }),
+    await req({ iss: "other" }),
+    await req({ email: "nobody@example.org" }),
+    await req({ exp: 0 }),
+  ]) {
+    const response = await worker.fetch(r, env);
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
+});
+test("OAuth uses one-time founder-bound state, PKCE, encrypted refresh and token renewal", async (t) => {
+  const store = new Map(),
+    e = { GOOGLE_CLIENT_ID: "fake", GOOGLE_CLIENT_SECRET: "fake" };
+  store.put = store.set.bind(store);
+  const start = await google(
+    store,
+    e,
+    new Request(origin + "/auth/google"),
+    owner,
+  );
+  const q = new URL(start.headers.get("location")).searchParams;
+  assert.equal(q.get("code_challenge_method"), "S256");
+  const url =
+    origin + "/auth/google/callback?code=mock&state=" + q.get("state");
+  await assert.rejects(google(store, e, new Request(url), owner), /invalid/);
+  const req = new Request(url, {
+    headers: { cookie: start.headers.get("set-cookie").split(";")[0] },
+  });
+  t.mock.method(globalThis, "fetch", async (url, args) =>
+    Response.json(
+      url.includes("userinfo")
+        ? { email: owner, email_verified: true }
+        : args.body.has("code")
+          ? { refresh_token: "test-secret", access_token: "short" }
+          : { access_token: "fresh" },
+    ),
+  );
+  assert.equal((await google(store, e, req, owner)).status, 303);
+  assert.ok(store.get("refresh").data instanceof ArrayBuffer);
+  await assert.rejects(google(store, e, req, owner), /invalid/);
+  assert.equal(
+    typeof (await google(store, e, new Request(origin + "/api/jobs"), owner)),
+    "function",
+  );
+});
+test("private engine builds parse and avoid local persistence", () => {
+  for (const name of ["cabinet", "quote", "foldaway"]) {
+    const html = readFileSync("dist/" + name + ".html", "utf8");
+    assert.doesNotMatch(html, /localStorage|sessionStorage/);
+    assert.match(html, /window.studioLoad/);
+    for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))
+      new Function(m[1]);
+  }
+});
+test("legacy Studio entry points lead to Access without forwarding query data", () => {
+  for (const page of ["index", "quote", "foldaway"]) {
+    const html = readFileSync("studio/" + page + ".html", "utf8");
+    assert.ok(html.includes('content="0;url=' + origin + '/"'));
+    assert.doesNotMatch(html, /<script|localStorage|<form/i);
+  }
+  assert.match(readFileSync("index.html", "utf8"), /forms\.gle/);
+});

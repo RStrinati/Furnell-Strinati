@@ -1,0 +1,111 @@
+<!doctype html><html lang="en-AU"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FS 02 · Foldaway Office | Furnell Strinati</title>
+<style>*{box-sizing:border-box}body{margin:auto;max-width:1250px;padding:3vw;background:#f6f4ee;color:#242522;font:15px/1.5 Arial,sans-serif}header,.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between}a{color:inherit}header{border-bottom:1px solid #b9bab5;padding-bottom:18px}header b{font-size:22px;letter-spacing:-1px}h1{font-size:clamp(32px,5vw,64px);font-weight:400;letter-spacing:-.055em;margin:16px 0}h2{font-size:21px;font-weight:500}small,label{font-size:13px}label{display:block}input,button,select,textarea{font:inherit;padding:9px;border:1px solid #b9bab5;max-width:100%;color:inherit;background:white}input,textarea{width:100%}button{cursor:pointer;background:#242522;color:white}button:disabled{opacity:.45}section{padding:20px;background:white;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}svg{width:100%;display:block}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px;text-align:left;border-bottom:1px solid #ddd}strong,#error{color:#805438}#total{background:#242522;color:#f6f4ee;padding:15px;font-size:18px}figure{margin:16px 0;break-inside:avoid}summary{cursor:pointer;font-weight:bold}#cut{overflow:auto}@media(max-width:720px){.two{display:block}section{padding:12px}}@media print{.private,button,header,details,#error{display:none!important}body{padding:0;background:white}section{margin:0;padding:0}figure{break-before:page}.two{display:block}#cut{overflow:visible}tr{break-inside:avoid}h1{font-size:22px}svg{max-height:70vh}}
+.product-media img{display:block;width:100%;height:auto}
+.product-media figcaption{margin-top:8px}
+@media print{.product-media{display:none}}
+</style>
+<header><b>F/S　 Furnell Strinati</b><a href="quote.html" target="_blank" rel="noopener">New quote ↗</a><a href="./index.html">Cabinet studio ↗</a></header>
+<h1>FS 02 / Foldaway Office</h1>
+<figure class="product-media">
+  <img src="../assets/foldaway/ai-visualization.webp" width="1448" height="1086" alt="Sunlit visualization of a wall-mounted timber workspace with the desktop open and shelving on either side">
+  <figcaption>AI-generated architectural visualization · <a href="../index.html#installation-photos">See the actual installation photos</a></figcaption>
+</figure>
+<strong>CONCEPT · REQUEST FOR PRICE ONLY · DO NOT CUT</strong>
+<p>Provisional 1,150 mm height chosen for sheet fit. Three independent plywood boxes with applied backs. Assumed dimensions in mm. F/S will assemble, finish and install. Confirm the measured design, flap clearances, support system, drawer hardware and wall fixing design before releasing drawings.</p>
+<section class="private"><div class="row"><label>Job and revision<input id="ref" value="FS02-R01" maxlength="50"></label><button id="save">Save study</button><label>Open study JSON<input type="file" id="open" accept=".json"></label></div><h2>01　Dimensions and stock</h2><div class="grid" id="dims"></div><p>18 mm box and flap · 12 mm applied backs, drawer boxes and dividers · 6 mm drawer bottoms. Sheet planning keeps dimension A parallel to the long grain.</p></section>
+<p id="error" role="alert"></p><div id="pack"><h2 id="summary"></h2><div id="view"></div>
+<section class="private"><h2>02　Internal costs · AUD</h2><div class="grid" id="hours"></div><p>Import the Prices CSV from your private F/S register. Use one GST basis throughout. A panel package replaces sheet stock and cutting only. Exclude delivery from PANELS or set DELIVERY to zero when included.</p>
+<div class="row"><input style="width:260px" type="file" id="file" accept=".csv"><select id="mode"><option value="stock">Sheets + cutting</option><option value="package">Cut panel package</option></select><button id="clear">Clear prices</button></div>
+<p id="total"></p><div id="lines"></div><small>Internal estimate before GST. Prices stay in this tab. Study files contain dimensions, hours and margin assumptions. Send only the cutter exports.</small></section>
+<section><h2>03　Panel schedule · RFQ only</h2><p>Assumed blank sizes only. No hinge recesses, slide drilling or hardware clearances have been approved. Raw rectangular blanks, square cut, no edging or machining. Please check yield, grain, saw allowance and stock availability. Sheet positions are indicative, measured from the upper left. No assembly, finishing or installation required.</p>
+<div class="private"><button id="csv">Download cutter CSV</button> <button onclick="window.print()">Print / save cutter PDF</button> <button id="mail">Download email draft + CSV</button><p>Open the draft in a compatible mail app, add the cutter’s address and review the attachment. Nothing sends automatically. Include the PDF if required.</p></div>
+<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Box height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["length","Sheet length",2400,1200,4000],["width","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90]];
+function build(p){
+ const {left:L,centre:C,right:R,height:H,depth:D,wing:W,leaf:F,drawers:N,trays:T,drawer:A,clearance:G,kerf:K,trim:M}=p;
+ const parts=[],sheets=[],b=18,w=R-36,inside=w-2*G,run=W-30;
+ function add(name,a,d,t=18,n=1){
+ if(Math.min(a,d)<=0)throw Error('Invalid size for '+name);
+ for(let j=0;j<n;j++)parts.push({id:'P'+String(parts.length+1).padStart(2,'0'),name,a,d,t})}
+ for(const [name,width,depth] of [['Left',L,W],['Centre',C,D],['Right',R,W]]){
+ add(name+' back',Math.max(width,H),Math.min(width,H),12);add(name+' side',H,depth,b,2);add(name+' top / bottom',width-36,depth,b,2)}
+ add('Left shelf',L-36,W,b,p.shelves);add('Worktop flap',C-42,F);add('Monitor header shelf',C-36,D);
+ add('Printer platform',w,W);add('Tray base',w,W);add('Paper divider',w,W-20,12,T);
+ if(N){add('Drawer face',w-6,A-3,b,N);add('Drawer side',run,A-30,12,2*N);add('Drawer box end',inside-24,A-30,12,2*N);add('Drawer bottom',inside,run,6,N)}
+ if(H-36-N*A-36-72*T<420)throw Error('Increase height or reduce drawers / paper slots to leave space for printer and books.');
+ if(F+60>H-36||L-36<30||C-42<100)throw Error('Check the opening and flap dimensions.');
+ for(const v of [...parts].sort((a,b)=>b.a*b.d-a.a*a.d)){
+ const maxA=p.length-2*M,maxD=p.width-2*M;
+ if(v.a>maxA||v.d>maxD)throw Error(v.name+' exceeds usable stock with trim and grain. Resize or confirm a larger sheet.');
+ let best=null,score=Infinity;
+ for(const sh of sheets)if(sh.t===v.t)for(const r of sh.free)if(v.a<=r.a&&v.d<=r.d&&r.a*r.d<score){best=[sh,r];score=r.a*r.d}
+ if(!best){let r={x:M,y:M,a:maxA,d:maxD},sh={id:sheets.length+1,t:v.t,free:[r],items:[]};sheets.push(sh);best=[sh,r]}
+ let [sh,r]=best;sh.free.splice(sh.free.indexOf(r),1);Object.assign(v,{sheet:sh.id,x:r.x,y:r.y});sh.items.push(v);
+ let right={x:r.x+v.a+K,y:r.y,a:r.a-v.a-K,d:v.d},below={x:r.x,y:r.y+v.d+K,a:r.a,d:r.d-v.d-K};
+ if(r.a-v.a>r.d-v.d){right.d=r.d;below.a=v.a}
+ sh.free.push(...[right,below].filter(r=>r.a>0&&r.d>0))}
+ return {parts,sheets}
+}
+function cost(p,m,rates,mode){
+ let items=[],sample=false;
+ function line(code,qty,unit,t){
+ if(!qty)return;
+ let r=rates.get(code);
+ if(!r||r.u!==unit||!Number.isFinite(r.price))throw Error('Check cost and unit for '+code);
+ if(t&&(r.h!==t||r.l!==p.length||r.w!==p.width))throw Error('Match '+code+' dimensions to the selected stock.');
+ if(!r.ok)sample=true;
+ items.push({code,qty,amount:Math.round(qty*r.price*100)/100})}
+ if(mode==='package')line('PANELS',1,'job');else{
+ for(let t of [18,12,6])line('PLY'+String(t).padStart(2,'0'),m.sheets.filter(sh=>sh.t===t).length,'sheet',t);
+ line('CUT',1,'job')}
+ line('DELIVERY',1,'job');line('FOLD',1,'job');line('RUNNER',p.drawers,'pair');line('LIGHT',1,'job');line('FINISH',1,'job');
+ line('DESIGN',p.design,'hour');line('SHOP',p.shop,'hour');line('INSTALL',p.install,'hour');line('OVERHEAD',1,'job');
+ let base=items.reduce((a,b)=>a+b.amount,0),loaded=base*(1+p.risk/100);
+ return {items,base,loaded,price:loaded/(1-p.margin/100),sample}
+}
+function cutCSV(m,ref){
+ return ['RFQ ONLY - DO NOT CUT,Sheet,Part ID,Part,Plywood mm,Qty,A along grain mm,B mm,X mm,Y mm,Edge treatment',...m.parts.map(v=>[ref,v.sheet,v.id,v.name,v.t,1,v.a,v.d,v.x,v.y,'Raw edges'].join(','))].join('\r\n')
+}
+function fsParse(raw){
+ const lines=[];let row=[],v='',q=false;
+ for(let i=0;i<raw.length;i++){const c=raw[i];if(c==='"'){if(q&&raw[i+1]==='"'){v+='"';i++}else q=!q}
+ else if(!q&&(c===','||c==='\n')){row.push(v.trim());v='';if(c==='\n'){lines.push(row);row=[]}}else v+=c}
+ if(q)throw Error('Unclosed CSV quote');row.push(v.trim());lines.push(row);
+ if(lines.shift().slice(0,5).join()!= 'Code,Product,Unit,CostAUD,Status')throw Error('Choose the Prices CSV with the original headings.');
+ const map=new Map();for(const [c,n,u,p,t,s,k,d,h,l,w,url,b] of lines){if(!c)continue;
+ if(!/^[A-Z][A-Z0-9_-]*$/.test(c)||map.has(c))throw Error('Invalid or duplicate product code: '+c);
+ let price=p&&/^[0-9]+(\.\d+)?$/.test(p)?Number(p):NaN;
+ map.set(c,{c,n,u,price,s,k,h:+h,l:+l,w:+w,ok:t==='VERIFIED'&&!!(s&&k&&d&&b&&b!=='Illustrative only')})}
+ return map
+}
+const el=id=>document.getElementById(id);
+let rates=null,current=null;
+for(const [i,[key,label,value,min,max]] of fields.entries()){
+ el(i<16?'dims':'hours').insertAdjacentHTML('beforeend','<label>'+label+'<input type="number" id="'+key+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+(i>=16||key==='kerf'?0.1:1)+'"></label>')
+}
+function draw(){
+ current=null;el('pack').hidden=true;el('error').textContent='';
+ try{
+ let p={},ref=el('ref').value.trim();if(!/^[a-z0-9][a-z0-9_-]{0,49}$/i.test(ref))throw Error('Use letters, numbers, hyphens or underscores for the job revision.');
+ for(let [key,label] of fields){let v=el(key);if(!v.value||!v.checkValidity()){if(['design','install','shop','risk','margin'].includes(key)){el('pack').hidden=false;el('lines').innerHTML='';el('maps').innerHTML=el('cut').innerHTML=el('summary').textContent=el('view').textContent=el('total').textContent='';el('csv').disabled=el('mail').disabled=true}throw Error('Check '+label)};p[key]=+v.value}
+ let m=build(p);current={p,m,ref};el("csv").disabled=el("mail").disabled=false;el('summary').textContent=ref+' · '+(p.left+p.centre+p.right)+' mm wide · '+m.parts.length+' panels · '+m.sheets.length+' sheets';
+ el('view').textContent=[18,12,6].map(t=>m.sheets.filter(sh=>sh.t===t).length+' × '+t+' mm ply').join('   /   ')+'   ·   '+p.length+' × '+p.width+' stock   ·   '+p.kerf+' kerf   ·   '+p.trim+' trim';
+ el('cut').innerHTML='<table><tr><th>ID</th><th>Part</th><th>Ply</th><th>A × B mm</th><th>Sheet</th></tr>'+m.parts.map(v=>'<tr><td>'+v.id+'</td><td>'+v.name+'</td><td>'+v.t+'</td><td>'+v.a+' × '+v.d+'</td><td>'+v.sheet+'</td></tr>').join('')+'</table>';
+ el('maps').innerHTML=m.sheets.map(sh=>'<figure><b>'+ref+' / Sheet '+sh.id+' · '+sh.t+' mm · Grain →</b><svg viewBox="0 0 '+p.length+' '+p.width+'" style="background:#e8e5dd">'+sh.items.map(v=>'<rect fill="#dfc6a6" stroke="#242522" stroke-width="2" x="'+v.x+'" y="'+v.y+'" width="'+v.a+'" height="'+v.d+'"/><text text-anchor="middle" x="'+(v.x+v.a/2)+'" y="'+(v.y+v.d/2)+'" dominant-baseline="middle" font-size="'+Math.min(48,v.d/2,v.a/3)+'">'+v.id+'</text>').join('')+'</svg><small>RFQ only · Do not cut · '+p.length+' × '+p.width+' mm</small></figure>').join('');
+ el('pack').hidden=false;el('lines').innerHTML='';el('total').textContent='Load Prices CSV to calculate costs.';
+ if(rates){let c=cost(p,m,rates,el('mode').value);el('total').textContent=(c.sample?'SAMPLE':'CHECKED RATES')+'   /   Cost incl. contingency $'+c.loaded.toFixed(2)+'   /   Target before GST $'+c.price.toFixed(2);
+ el('lines').innerHTML='<table><tr><th>Code</th><th>Quantity</th><th>Cost AUD</th></tr>'+c.items.map(i=>'<tr><td>'+i.code+'</td><td>'+i.qty+'</td><td>'+i.amount.toFixed(2)+'</td></tr>').join('')+'</table>'}
+ }catch(e){if(current){el('total').textContent=e.message}else el('error').textContent=e.message}
+}
+function download(name,data,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+function draft(m,ref,p){
+ const msg='Hi,\r\n\r\nPlease quote the attached '+m.parts.length+' plywood blanks for '+ref+', delivered to St Kilda VIC 3182. Pricing only. Do not cut or order.\r\nPlease itemise sheets, cutting, freight and GST, with grade, lead time and quote validity. Stock assumption '+p.length+' x '+p.width+' mm. A follows the grain. All edges raw. Please optimise nesting. No assembly or installation.\r\n\r\nThanks,\r\nFurnell Strinati';
+ return ['X-Unsent: 1','Subject: RFQ only - '+ref+' - St Kilda plywood cutting','MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="FS02pack"','','--FS02pack','Content-Type: text/plain; charset=utf-8','',msg,'--FS02pack','Content-Type: text/csv; charset=utf-8','Content-Disposition: attachment; filename="'+ref+'-RFQ.csv"','',cutCSV(m,ref),'--FS02pack--',''].join('\r\n')
+}
+el('csv').onclick=()=>download(current.ref+'-RFQ.csv',cutCSV(current.m,current.ref),'text/csv');
+el('mail').onclick=()=>download(current.ref+'-RFQ.eml',draft(current.m,current.ref,current.p),'message/rfc822');
+el('save').onclick=()=>{if(current)download(current.ref+'-internal.json',JSON.stringify({product:'FS02',ref:current.ref,p:current.p}),'application/json')};
+el('open').onchange=async e=>{try{let a=JSON.parse(await e.target.files[0].text());if(a.product!=='FS02'||!fields.every(([k])=>Number.isFinite(a.p[k])))throw Error('Choose an FS 02 study');for(let [k] of fields)el(k).value=a.p[k];el('ref').value=a.ref;draw()}catch(err){alert(err.message)}e.target.value=''};
+el('file').onchange=async e=>{try{rates=fsParse(await e.target.files[0].text());draw()}catch(err){rates=null;draw();el('total').textContent=err.message}};
+el('clear').onclick=()=>{rates=null;el('file').value='';draw()};
+for(let id of ['dims','hours','ref','mode'])el(id).addEventListener('input',draw);draw();
+</script></html>

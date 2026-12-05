@@ -1,0 +1,9 @@
+exclude:
+  - _engines
+  - worker
+  - private
+  - test
+  - build.mjs
+  - wrangler.jsonc
+  - dist
+  - STUDIO.md
