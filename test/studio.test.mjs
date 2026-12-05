@@ -384,6 +384,18 @@ test("legacy Studio entry points lead to Access without forwarding query data", 
   }
   assert.match(readFileSync("index.html", "utf8"), /forms\.gle/);
 });
+test("public enquiry brief wording is classified by Studio intake and never skipped", () => {
+  const script = readFileSync("script.js", "utf8");
+  const products = Object.fromEntries(
+    [...script.matchAll(/^  (\w+): '([^']+)',$/gm)].map((m) => [m[1], m[2]]),
+  );
+  const kind = (comments) =>
+    intake([], [["1/12/2026 10:00:00", "A Client", "a@example.com", "", "", comments]])[0][6];
+  assert.equal(kind("Website brief: " + products.foldaway), "Custom workdesk");
+  assert.equal(kind("Website brief: " + products.media), "Entertainment unit");
+  assert.equal(kind("Website brief: " + products.stair), "To confirm");
+  assert.doesNotMatch(script.slice(script.indexOf("const products")), /'[^']*\b(test|dummy|sample|testing)\b[^']*'/i);
+});
 
 test("Studio carries the same panel schedule into both preview positions and RFQ exports", async () => {
   await import("../dist/geometry.js");

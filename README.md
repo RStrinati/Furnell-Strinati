@@ -8,6 +8,11 @@ Open index.html directly, or run `python3 -m http.server 8000` in this directory
 ## GitHub Pages
 Create a repository called `melbourne-kitchens`, upload this folder's contents to the repository root, then select Settings → Pages → Deploy from a branch → main → / (root). No build step is required. All asset links are relative, so project Pages URLs work.
 
+## Enquiry brief
+The enquiry section lets a visitor choose a product, a finish direction and a rough width. Nothing is stored or sent by the site: the brief is copied to the clipboard and the Google Form opens in a new tab for the visitor to paste it into the comments box. The product wording matches the keywords Studio intake reads (desk/office, media/entertainment).
+
+To fill the comments box automatically, open the form in Google Forms, choose ⋮ → Get pre-filled link, type `BRIEF` in the comments question, copy the link and paste it into `data-prefill=""` on `#brief-submit` in index.html.
+
 ## Included
 - Responsive landing page with mobile navigation and keyboard focus styles.
 - Five selectable illustrative finishes.
