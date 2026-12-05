@@ -1,25 +1,24 @@
-# Form & Front — Melbourne kitchen website concept
+# Furnell Strinati — public website
 
-Responsive, dependency-free static website, ready for GitHub Pages. Working name only: confirm business-name availability before launch.
+Dependency-free static site for Furnell Strinati (F/S), design and joinery in Melbourne. Published by GitHub Pages from the root of `main` at https://rstrinati.github.io/Furnell-Strinati/.
 
-## Preview
-Open index.html directly, or run `python3 -m http.server 8000` in this directory.
+- `index.html`: homepage. Introduces the Foldaway Office, then other joinery, finishes, process and enquiry.
+- `foldaway-office.html`: Foldaway Office product page and configuration enquiry.
+- `script.js`: menu, galleries, finish palette, open/close demonstration, saved enquiry choices that prefill the Google Form's Comments question, and privacy-safe events.
+- `style.css`: the whole site's styles.
+- `assets/`: images. AI-generated images must stay captioned as such.
 
-## GitHub Pages
-Create a repository called `melbourne-kitchens`, upload this folder's contents to the repository root, then select Settings → Pages → Deploy from a branch → main → / (root). No build step is required. All asset links are relative, so project Pages URLs work.
+Enquiries go to the existing Google Form. Studio's hourly reconciliation registers each response as one job. Do not put the words test, dummy, sample or testing in prefilled text: Studio skips those responses.
 
-## Included
-- Responsive landing page with mobile navigation and keyboard focus styles.
-- Five selectable illustrative finishes.
-- Native expandable FAQs.
-- Validated project brief form that downloads locally; no server, analytics or personal-data collection.
-- Social profile and launch copy in SOCIAL-STARTER.md.
+The private Studio (Cloudflare Worker, `worker/`, `private/`, `_engines/`) is excluded from Pages by `_config.yml` and stays behind Cloudflare Access. See STUDIO.md. `studio/*.html` are redirect stubs only.
 
-## Before commercial launch
-Replace working brand throughout; confirm contact email, social handles, scope, material range, cabinet compatibility, service area and lead times. Wire an actual enquiry endpoint or verified email address before taking enquiries. Replace stock imagery with approved original photography. Remove concept labels only once statements are substantiated. Add the actual business privacy details if collecting data. No pricing, certification, testimonials or completed projects have been invented.
+## Preview and test
 
-## Imagery
-Unsplash stock kitchen photograph, used as clearly labelled inspiration:
-https://images.unsplash.com/photo-1556912172-45b7abe8b7e1
-https://unsplash.com/license
-No Plykea images, logos or source code are included. The materials study is CSS, an illustrative colour study rather than product photography.
+```
+python3 -m http.server 8000     # then open http://localhost:8000/
+node --test test/
+```
+
+`test/site.test.mjs` checks the public pages: no prices or Studio links, labelled controls, image alt text, and an enquiry that survives Studio intake. See WEBSITE-HANDOVER.md for open business inputs.
+
+SOCIAL-STARTER.md holds social profile copy from the original concept.

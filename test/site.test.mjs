@@ -1,0 +1,104 @@
+// Checks for the public GitHub Pages site (index.html, foldaway-office.html, script.js).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { intake } from "../worker/model.mjs";
+
+const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+const pages = { "index.html": read("index.html"), "foldaway-office.html": read("foldaway-office.html") };
+const sandbox = { module: { exports: {} }, URLSearchParams };
+vm.runInNewContext(read("script.js"), sandbox);
+const site = sandbox.module.exports;
+
+test("enquiry comments carry the selections and survive Studio intake as one workdesk job", () => {
+  const comments = site.enquiryComments({ configuration: "storage", finish: "moss", width: "1800", height: 2400, equipment: ["monitor", "printer"] });
+  assert.match(comments, /Foldaway Office/);
+  assert.match(comments, /Desk with storage/);
+  assert.match(comments, /Moss green/);
+  assert.match(comments, /1800 mm wide x 2400 mm high/);
+  assert.match(comments, /monitor, printer/);
+  const form = [["5/12/2026 10:00:00", "Pat Client", "pat@example.org", "Brunswick", "", comments]];
+  const jobs = intake([], form);
+  assert.equal(jobs.length, 1, "intake must not discard a website enquiry");
+  assert.equal(jobs[0][6], "Custom workdesk");
+  assert.match(jobs[0][16], /Desk with storage/);
+  assert.equal(intake(jobs, form).length, 0, "the same response is never registered twice");
+});
+
+test("no generated comment contains words that make intake skip a response", () => {
+  for (const configuration of [...Object.keys(site.CONFIGURATIONS), undefined])
+    for (const finish of [...Object.keys(site.FINISHES), undefined]) {
+      const text = site.enquiryComments({ configuration, finish, width: 900, height: 2100, equipment: ["monitor", "laptop", "printer", "other"] });
+      assert.doesNotMatch(text, /\b(test|dummy|sample|testing)\b/i, text);
+      assert.match(text, /desk|office/i);
+    }
+});
+
+test("selections are limited to offered values and plausible sizes", () => {
+  const s = site.cleanSelection({ configuration: "<script>", finish: "gold", width: "99999", height: "-5", equipment: ["monitor", "monitor", "bomb"] });
+  assert.equal(s.configuration, null);
+  assert.equal(s.finish, null);
+  assert.equal(s.width, null);
+  assert.equal(s.height, null);
+  assert.deepEqual([...s.equipment], ["monitor"]);
+});
+
+test("the enquiry link prefills only the Comments question of the existing form", () => {
+  const url = new URL(site.enquiryURL({ configuration: "desk" }));
+  assert.equal(url.origin + url.pathname, site.FORM_URL);
+  const entries = [...url.searchParams.keys()].filter((k) => k.startsWith("entry."));
+  assert.deepEqual(entries, ["entry.839337160"]);
+});
+
+for (const [name, html] of Object.entries(pages)) {
+  test(`${name}: images have alt text and dimensions; AI images are labelled`, () => {
+    for (const img of html.match(/<img\b[^>]*>/g)) {
+      assert.match(img, /\balt="[^"]+"/, img);
+      assert.match(img, /\bwidth="\d+"/, img);
+      assert.match(img, /\bheight="\d+"/, img);
+      if (/ai-visualization/.test(img)) {
+        const after = html.slice(html.indexOf(img), html.indexOf(img) + img.length + 200);
+        assert.match(after, /AI-generated/, "AI image must carry a visible AI-generated caption");
+      }
+    }
+  });
+
+  test(`${name}: no prices, internal tools or Studio links`, () => {
+    assert.doesNotMatch(html, /\$\s?\d|\bAUD\b|\d+\s?%/, "no figures that read as prices");
+    assert.doesNotMatch(html, /workers\.dev|\/studio\/|\/api\/|margin|overhead|labour rate/i);
+    assert.doesNotMatch(html, /warrant|lead time|\d+\s?(weeks?|days?)\b/i, "no unapproved warranty or lead-time claims");
+  });
+
+  test(`${name}: ids are unique and in-page links resolve`, () => {
+    const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
+    for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(target), "#" + target);
+    for (const [, file, target] of html.matchAll(/href="((?:\.\/|index\.html|foldaway-office\.html)?)#([^"]+)"/g)) {
+      if (!file) continue;
+      const other = pages[file === "./" ? "index.html" : file];
+      assert.match(other, new RegExp(`id="${target}"`), file + "#" + target);
+    }
+  });
+
+  test(`${name}: every form control has a label`, () => {
+    for (const control of html.match(/<(input|select|textarea)\b[^>]*>/g) || []) {
+      const id = control.match(/\bid="([^"]+)"/)?.[1];
+      const before = html.slice(0, html.indexOf(control));
+      const wrapped = before.lastIndexOf("<label") > before.lastIndexOf("</label>");
+      assert.ok(wrapped || (id && html.includes(`for="${id}"`)) || /aria-label=/.test(control), control);
+    }
+  });
+}
+
+test("the public pages link to each other and keep the existing enquiry form", () => {
+  assert.match(pages["index.html"], /class="button" href="foldaway-office.html">Explore the Foldaway Office</);
+  assert.match(pages["index.html"], /Made for<br>the way<br>you live\./);
+  assert.match(pages["index.html"], /id="foldaway"/, "existing #foldaway links still land");
+  for (const html of Object.values(pages)) assert.match(html, /data-enquire[^>]*href="https:\/\/forms\.gle\/fJ7GCY5B9RoqRQf9A"/, "works without JavaScript");
+});
+
+test("GitHub Pages does not publish private or build files", () => {
+  const config = read("_config.yml");
+  for (const path of ["_engines", "worker", "private", "test", "wrangler.jsonc", "STUDIO.md"]) assert.match(config, new RegExp(`- ${path}\\b`));
+});

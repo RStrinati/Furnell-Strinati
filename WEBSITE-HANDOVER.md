@@ -1,0 +1,44 @@
+# Public website: Foldaway Office handover
+
+Branch `site/foldaway-office`. Not deployed: GitHub Pages publishes `main`, so this only goes live when the pull request is merged.
+
+## What changed
+
+| Area | Before | Now |
+|---|---|---|
+| Homepage | "Made for the way you live" with general copy, an AI visualisation as the hero, CTA "See the installation" | Same headline, then a one-line explanation of the Foldaway Office. Primary CTA **Explore the Foldaway Office**, secondary Enquire. The hero is the real installation photo. Other services remain below. |
+| Product page | None (one homepage section with three photos) | `foldaway-office.html`: how it opens (interactive section diagram with Close/Open/slider and a static fallback), photos with captions, case study, configurations, included vs optional, sizing and suitability, cables and power, materials, price factors, the seven-step process, and the enquiry |
+| Price | One FAQ line | "What affects the quote", by configuration, with no figures |
+| Enquiry | Plain Google Form link | Choices (configuration, finish, approximate wall size, equipment) are saved in the browser and prefilled into the existing form's Comments box. A "what happens next" panel follows. Without JavaScript the plain form link still works. |
+| Finishes | Palette not connected to anything | The palette choice carries into the enquiry. The physical-sample requirement is kept. |
+| Process | Two paragraphs | Enquiry → consultation → brief → indicative quote → design → formal quotation → installation |
+| Usability | Gallery without captions; nav crowded at 650–820 px | Captions; Home/End keys; collapsible menu below 820 px; labelled form; focus outlines visible on the dark section; reduced motion respected |
+| Measurement | None | `product_view`, `finish_select` and `enquiry_start`, each sent once, with product choices only. They reach Plausible or gtag if one is added; no provider is installed. |
+
+## Verified
+
+- `node --test test/`: the new `test/site.test.mjs` passes, 14 of 14.
+  - It runs the generated enquiry through Studio's real `intake()`. The result is one job, classified "Custom workdesk", with the selections in its notes. A second run adds nothing.
+  - It checks for no price figures, no Studio links, labels on every control, alt text and sizes on every image, AI images captioned, unique ids, and working anchors.
+- One existing Studio test ("daylight saving") fails on `main` too. This branch does not change it; the Studio branch already contains the fix.
+- In the browser at 320, 375, 660, 768 and 1280 px: no horizontal overflow. Selections survive a reload and carry between pages. A double click sends one `enquiry_start`. The open/close demonstration works. Gallery arrows wrap around. Keyboard focus is visible.
+- Studio (`*.workers.dev`, including `/api/`) still redirects to Cloudflare Access. The public GitHub Pages site returns 200 logged out. The `studio/*.html` files on Pages are redirect stubs only.
+
+## Not verified
+
+- **A real form submission end to end.** It would create a live enquiry in the operations sheet. Submit one yourself after merging, for example from the "Desk with storage" choice. Then check that it appears once in Jobs after the hourly reconciliation, and that its comments show the selections.
+- **Successful submissions in analytics.** Google Forms does not tell the website when a form is sent, so count submissions from Form Responses 1 or Studio Jobs.
+
+## Missing business inputs
+
+1. **Measured dimensions**: closed depth, open depth, desktop height and depth, knee clearance and swing clearance, from a measured drawing of the built unit. The site deliberately states no dimensions.
+2. **A closed photograph matched to the open one**, from the same position. **Movement footage**: Drive `Marketing assets / Video / Desk` holds nine clips, for example `VID-20260720-WA0009.mp4`. Approve one for the site, and say whether people or the home are identifiable.
+3. **Approved costing** for a base configuration and each option. Also the **tax position** (Studio is set to not GST-registered; confirm before stating it publicly). Until then the site gives no prices.
+4. **Included vs optional**: confirm the lists on the product page. Lighting and the printer shelf are shown as optional.
+5. **Supplier finish references and photos of real boards**, edge detail, and care instructions. The palette is still labelled illustrative.
+6. **Case-study facts**: suburb, year, the brief, and whether the clients agree to be named. **Testimonials** only when supplied and approved.
+7. **Paid stages and revision allowances**: whether consultation or design is charged, and how many revisions are included.
+8. **Warranty, lead times and service area.** None are stated on the site.
+9. **Google Form settings**: it told a signed-in browser "You've already responded", so "Limit to 1 response" may be on. That forces visitors to sign in to Google and blocks repeat enquiries; turn it off in Settings → Responses. Consider adding a question for the product, so it doesn't rely on Comments.
+10. **Analytics provider**: choose one (Plausible suits a no-cookie policy) and add its snippet. The events are ready.
+11. **Custom domain**: the public address is `rstrinati.github.io/Furnell-Strinati/`. Canonical tags use it; change them if a domain is added.

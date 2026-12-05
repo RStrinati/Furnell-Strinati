@@ -8,3 +8,4 @@ exclude:
   - wrangler.jsonc
   - dist
   - STUDIO.md
+  - WEBSITE-HANDOVER.md
