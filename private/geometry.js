@@ -33,25 +33,41 @@
         operations: [],
       });
     }
-    for (const [name, x, w, d] of [
-      ["Left", 0, L, W],
-      ["Centre", L, C, D],
-      ["Right", L + C, R, W],
+    // Wall-mounted. The flap hinges on the centre bottom panel, so the centre
+    // underside sits 36 mm (bottom panel + flap) below the worktop. The side
+    // bays hang 'drop' below the centre box. Older designs without centreH /
+    // drop keep three equal boxes on one line.
+    const ZC = mountHeight(p),
+      ZS = ZC - (p.drop || 0),
+      HC = p.centreH ?? H;
+    let base = 0;
+    const put = (name, [x, y, z], size, role) => {
+      take(name, [x, y, z + base], size, role);
+      components.at(-1).base = base;
+    };
+    for (const [name, x, w, d, h, z0] of [
+      ["Left", 0, L, W, H, ZS],
+      ["Centre", L, C, D, HC, ZC],
+      ["Right", L + C, R, W, H, ZS],
     ]) {
-      take(name + " back", [x, 0, 0], [w, 12, H]);
-      take(name + " side", [x, 12, 0], [18, d, H]);
-      take(name + " side", [x + w - 18, 12, 0], [18, d, H]);
-      take(name + " top / bottom", [x + 18, 12, 0], [w - 36, d, 18]);
-      take(name + " top / bottom", [x + 18, 12, H - 18], [w - 36, d, 18]);
+      base = z0;
+      put(name + " back", [x, 0, 0], [w, 12, h]);
+      put(name + " side", [x, 12, 0], [18, d, h]);
+      put(name + " side", [x + w - 18, 12, 0], [18, d, h]);
+      put(name + " top / bottom", [x + 18, 12, 0], [w - 36, d, 18]);
+      put(name + " top / bottom", [x + 18, 12, h - 18], [w - 36, d, 18]);
     }
+    base = ZS;
     for (let i = 0; i < p.shelves; i++)
-      take(
+      put(
         "Left shelf",
         [18, 12, ((i + 1) * H) / (p.shelves + 1) - 9],
         [L - 36, W, 18],
       );
-    take("Worktop flap", [L + 21, 12 + D, 18], [C - 42, F, 18], "flap");
-    take("Monitor header shelf", [L + 18, 12, H - 90], [C - 36, D, 18]);
+    base = ZC;
+    put("Worktop flap", [L + 21, 12 + D, 18], [C - 42, F, 18], "flap");
+    put("Monitor header shelf", [L + 18, 12, HC - 90], [C - 36, D, 18]);
+    base = ZS;
     const x = L + C + 18,
       w = R - 36,
       A = p.drawer,
@@ -60,43 +76,29 @@
       G = p.clearance,
       run = W - 30,
       inside = w - 2 * G;
-    take("Printer platform", [x, 12, 18 + N * A + 18], [w, W, 18]);
-    take("Tray base", [x, 12, H - 18 - 72 * (T + 1)], [w, W, 18]);
+    put("Printer platform", [x, 12, 18 + N * A + 18], [w, W, 18]);
+    put("Tray base", [x, 12, H - 18 - 72 * (T + 1)], [w, W, 18]);
     for (let i = 0; i < T; i++)
-      take("Paper divider", [x, 12, H - 18 - 72 * (i + 1)], [w, W - 20, 12]);
+      put("Paper divider", [x, 12, H - 18 - 72 * (i + 1)], [w, W - 20, 12]);
     for (let i = 0; i < N; i++) {
       const z = 18 + i * A;
-      take("Drawer face", [x + 3, 12 + W, z + 1.5], [w - 6, 18, A - 3]);
-      take("Drawer side", [x + G, 12 + 15, z + 6], [12, run, A - 30]);
-      take(
-        "Drawer side",
-        [x + G + inside - 12, 12 + 15, z + 6],
-        [12, run, A - 30],
-      );
-      take(
-        "Drawer box end",
-        [x + G + 12, 27, z + 6],
-        [inside - 24, 12, A - 30],
-      );
-      take(
-        "Drawer box end",
-        [x + G + 12, 27 + run - 12, z + 6],
-        [inside - 24, 12, A - 30],
-      );
-      take("Drawer bottom", [x + G, 27, z], [inside, run, 6]);
+      put("Drawer face", [x + 3, 12 + W, z + 1.5], [w - 6, 18, A - 3]);
+      put("Drawer side", [x + G, 12 + 15, z + 6], [12, run, A - 30]);
+      put("Drawer side", [x + G + inside - 12, 12 + 15, z + 6], [12, run, A - 30]);
+      put("Drawer box end", [x + G + 12, 27, z + 6], [inside - 24, 12, A - 30]);
+      put("Drawer box end", [x + G + 12, 27 + run - 12, z + 6], [inside - 24, 12, A - 30]);
+      put("Drawer bottom", [x + G, 27, z], [inside, run, 6]);
     }
     if (used.size !== parts.length) throw Error("Unmapped cut list components");
-    // Wall-mounted: the flap hinges on the centre bottom panel, so the open
-    // worktop surface (bottom panel + flap, 36 mm) sits at desktop height.
-    const Z = mountHeight(p);
-    for (const c of components) c.origin[2] += Z;
     return {
-      schema: "fs.product.geometry.v2",
+      schema: "fs.product.geometry.v3",
       product: "FS02",
       unit: "mm",
       status: "CONCEPT_RFQ_ONLY",
       axes: "x width, y depth from wall, z height above finished floor",
-      mount: Z,
+      mount: ZC,
+      sides: ZS,
+      centreHeight: HC,
       components,
       parameters: { ...p },
     };
@@ -110,9 +112,51 @@
       [w, d, t] = c.size;
     return { ...c, origin: [x, y, z], size: [w, t, d] };
   }
+  // Draw order for axis-aligned parts seen from +x, +y, +z: a part is in front
+  // of another if it lies wholly beyond it along some axis. Parts that do not
+  // overlap on screen need no order. Kahn's sort, nearest-last.
+  function order(items, overlaps) {
+    const n = items.length,
+      next = items.map(() => []),
+      indeg = new Array(n).fill(0),
+      eps = 1e-6;
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++) {
+        if (!overlaps(items[i], items[j])) continue;
+        const a = items[i],
+          b = items[j];
+        // Separated along an axis: the part on the + side is nearer. If two
+        // axes disagree, no sight line meets both parts, so no order is needed.
+        let aFront = false,
+          bFront = false;
+        for (let k = 0; k < 3; k++) {
+          if (a.min[k] - b.max[k] > -eps) aFront = true;
+          if (b.min[k] - a.max[k] > -eps) bFront = true;
+        }
+        if (aFront === bFront) continue;
+        const first = aFront ? j : i;
+        const later = first === i ? j : i;
+        next[first].push(later);
+        indeg[later]++;
+      }
+    const key = (v) => v.min[0] + v.min[1] + v.min[2],
+      ready = items.map((_, i) => i).filter((i) => !indeg[i]),
+      out = [];
+    while (ready.length) {
+      ready.sort((a, b) => key(items[b]) - key(items[a]));
+      const i = ready.pop();
+      out.push(items[i]);
+      for (const j of next[i]) if (!--indeg[j]) ready.push(j);
+    }
+    if (out.length < n)
+      out.push(...items.filter((v) => !out.includes(v)).sort((a, b) => key(a) - key(b)));
+    return out;
+  }
   function svg(m, closed) {
-    const faces = [],
-      project = ([x, y, z]) => [x + y * 0.55, -z + y * 0.3];
+    const boxes = [],
+      // Depth recedes up and to the right, so the right, front and top faces
+      // of each part face the viewer.
+      project = ([x, y, z]) => [x - y * 0.55, -z + y * 0.3];
     const colors = ["#b39773", "#e5c9a2", "#c6a47e"];
     for (const c0 of m.components) {
       const c = pose(c0, closed),
@@ -128,23 +172,24 @@
         [x + w, y + d, z + h],
         [x, y + d, z + h],
       ];
-      for (const [i, ids] of [
+      const faces = [
         [0, [1, 2, 6, 5]],
         [1, [4, 5, 6, 7]],
         [2, [3, 2, 6, 7]],
-      ]) {
-        const pp = ids.map((j) => project(pts[j]));
-        faces.push({
-          pp,
-          depth:
-            ids.reduce(
-              (n, j) => n + pts[j][1] + pts[j][0] * 0.12 - pts[j][2] * 0.01,
-              0,
-            ) / 4,
-          color: colors[i],
-        });
-      }
+      ].map(([i, ids]) => ({ pp: ids.map((j) => project(pts[j])), color: colors[i] }));
+      const flat = faces.flatMap((f) => f.pp);
+      boxes.push({
+        min: [x, y, z],
+        max: [x + w, y + d, z + h],
+        faces,
+        lo: [Math.min(...flat.map((q) => q[0])), Math.min(...flat.map((q) => q[1]))],
+        hi: [Math.max(...flat.map((q) => q[0])), Math.max(...flat.map((q) => q[1]))],
+      });
     }
+    const faces = order(
+      boxes,
+      (a, b) => a.lo[0] < b.hi[0] - 0.5 && b.lo[0] < a.hi[0] - 0.5 && a.lo[1] < b.hi[1] - 0.5 && b.lo[1] < a.hi[1] - 0.5,
+    ).flatMap((b) => b.faces);
     const span = (m.parameters.left || 0) + (m.parameters.centre || 0) + (m.parameters.right || 0),
       floor = [project([-150, 0, 0]), project([span + 150, 0, 0])];
     const all = faces
@@ -177,7 +222,6 @@
       (m.mount ? m.mount + 36 + " mm" : "height not set") +
       "</text>" +
       faces
-        .sort((a, b) => a.depth - b.depth)
         .map(
           (f) =>
             '<polygon points="' +
@@ -293,11 +337,13 @@
   function guide(m) {
     const p = m.parameters,
       Z = m.mount,
+      S = m.sides ?? Z,
+      HC = m.centreHeight ?? p.height,
       ids = (name) => m.components.filter((c) => c.name === name).map((c) => c.id),
       above = (name) =>
         m.components
           .filter((c) => c.name === name)
-          .map((c) => Math.round(c.origin[2] - Z + c.size[2]))
+          .map((c) => Math.round(c.origin[2] - (c.base ?? Z) + c.size[2]))
           .sort((a, b) => a - b),
       steps = [];
     const step = (title, parts, detail) => steps.push({ title, parts: parts.flat(), detail });
@@ -305,13 +351,13 @@
       m.components.length + " labelled panels. Tick each ID against the part schedule before leaving the CNC workshop.",
       "Check thickness, grain direction (A along grain) and edge damage. Set aside anything chipped.",
     ]);
-    for (const [bay, width, depth] of [
-      ["Left", p.left, p.wing],
-      ["Centre", p.centre, p.depth],
-      ["Right", p.right, p.wing],
+    for (const [bay, width, depth, h] of [
+      ["Left", p.left, p.wing, p.height],
+      ["Centre", p.centre, p.depth, HC],
+      ["Right", p.right, p.wing, p.height],
     ])
       step(bay + " box", [ids(bay + " side"), ids(bay + " top / bottom"), ids(bay + " back")], [
-        "Outside size " + width + " W × " + p.height + " H × " + (depth + 12) + " D mm including the 12 mm back.",
+        "Outside size " + width + " W × " + h + " H × " + (depth + 12) + " D mm including the 12 mm back.",
         "Fix top and bottom between the sides, then fit the back. Check the diagonals match before the glue sets.",
       ]);
     if (p.shelves)
@@ -331,12 +377,13 @@
       "Fit inside the centre box, top at " + above("Monitor header shelf")[0] + " mm above the box underside.",
     ]);
     step("Mark the wall", [], [
-      "Underside of all boxes at " + Z + " mm above the finished floor. Top of the boxes at " + (Z + p.height) + " mm.",
+      "Centre box: underside " + Z + " mm, top " + (Z + HC) + " mm above the finished floor.",
+      "Left and right boxes: underside " + S + " mm, top " + (S + p.height) + " mm above the finished floor.",
       "Overall width " + (p.left + p.centre + p.right) + " mm: left box " + p.left + ", centre " + p.centre + ", right " + p.right + ".",
       "Find the studs or check the masonry, and confirm a fixing that suits the wall before drilling. Check for services.",
     ]);
     step("Hang the boxes", [], [
-      "Hang the centre box first, level both ways, then the left and right boxes, tight to it.",
+      "Hang the centre box first, level both ways, then the left and right boxes tight to it at their own marked height.",
       "Screw adjacent sides together and fix through the backs at the marked fixing points.",
     ]);
     step("Worktop flap", [ids("Worktop flap")], [
@@ -353,5 +400,5 @@
     ]);
     return steps;
   }
-  root.FSGeometry = Object.freeze({ model, pose, svg, dxf, nest, guide, mountHeight });
+  root.FSGeometry = Object.freeze({ model, pose, svg, dxf, nest, guide, mountHeight, order });
 })(globalThis);

@@ -262,7 +262,12 @@ test("Melbourne winter, summer and daylight saving ambiguity", () => {
   assert.throws(() => slot("2030-04-07T02:30"));
   assert.throws(() => validate({ ...brief, width: -1 }));
   assert.throws(
-    () => study(brief, { ...initial(brief), left: 400, centre: 1200 }, stock),
+    () =>
+      study(
+        brief,
+        { ...initial(brief), left: 400, centre: 1200, centreH: 1200, drop: 0 },
+        stock,
+      ),
     /exceeds/,
   );
 });
@@ -422,6 +427,35 @@ test("Studio carries the same panel schedule into both preview positions and RFQ
   assert.equal(g.mount, 714);
   const flap = g.components.find((c) => c.name === "Worktop flap");
   assert.equal(flap.origin[2] + flap.size[2], 750);
+  // Centre box sized to the flap; side bays share its top and hang below,
+  // so drawers sit under the worktop as on the built desk.
+  const top = (n) => Math.max(...g.components.filter((c) => c.name.startsWith(n)).map((c) => c.origin[2] + c.size[2]));
+  assert.equal(top("Centre"), top("Left"));
+  assert.equal(g.sides, 234);
+  const drawerTop = Math.max(...g.components.filter((c) => c.name === "Drawer face").map((c) => c.origin[2] + c.size[2]));
+  assert.ok(drawerTop < 750);
+  // Closed, the flap covers the centre opening up to the header shelf.
+  const header = g.components.find((c) => c.name === "Monitor header shelf");
+  const closed = FSGeometry.pose(flap, true);
+  assert.ok(header.origin[2] - (closed.origin[2] + closed.size[2]) < 60);
+  assert.throws(() => build({ ...p, drop: 700 }), /floor/);
+  // Draw order: wherever one part lies wholly in front of another along every
+  // axis that separates them, it is drawn later. Open and closed poses.
+  for (const closedPose of [false, true]) {
+    const boxes = g.components.map((c0) => {
+      const c = FSGeometry.pose(c0, closedPose);
+      return { id: c.id, min: c.origin, max: c.origin.map((v, i) => v + c.size[i]) };
+    });
+    const drawn = FSGeometry.order(boxes, () => true).map((b) => b.id);
+    for (const a of boxes)
+      for (const b of boxes) {
+        if (a === b) continue;
+        const front = [0, 1, 2].some((k) => a.min[k] >= b.max[k]),
+          behind = [0, 1, 2].some((k) => b.min[k] >= a.max[k]);
+        if (front && !behind)
+          assert.ok(drawn.indexOf(a.id) > drawn.indexOf(b.id), a.id + " over " + b.id);
+      }
+  }
   const nested = FSGeometry.nest(layout, p, false);
   assert.match(nested, /CUT_OUTSIDE_18MM/);
   assert.match(nested, /RFQ ONLY/);
@@ -507,7 +541,8 @@ test("F/S 02 delivery: accept, deposit, release, fabrication, final invoice, clo
   assert.match(cnc, /CUT_OUTSIDE_12MM/);
   const guide = await (await go("guide/" + id + "/" + R1)).text();
   assert.match(guide, /Released for manufacture/);
-  assert.match(guide, /714 mm above the finished floor/);
+  assert.match(guide, /Centre box: underside 714 mm, top 1434 mm/);
+  assert.match(guide, /Left and right boxes: underside 234 mm, top 1434 mm/);
   const parts = await (await go("parts/" + id + "/" + R1)).text();
   assert.match(parts, /^RELEASED FOR MANUFACTURE/);
   assert.equal(parts.trim().split("\n").length, 44);

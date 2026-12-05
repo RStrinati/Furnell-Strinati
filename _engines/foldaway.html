@@ -19,20 +19,22 @@
 <p id="total"></p><div id="lines"></div><small>Internal estimate before GST. Prices stay in this tab. Study files contain dimensions, hours and margin assumptions. Send only the cutter exports.</small></section>
 <section><h2>03　Panel schedule · RFQ only</h2><p>Assumed blank sizes only. No hinge recesses, slide drilling or hardware clearances have been approved. Raw rectangular blanks, square cut, no edging or machining. Please check yield, grain, saw allowance and stock availability. Sheet positions are indicative, measured from the upper left. No assembly, finishing or installation required.</p>
 <div class="private"><button id="csv">Download cutter CSV</button> <button onclick="window.print()">Print / save cutter PDF</button> <button id="mail">Download email draft + CSV</button><p>Open the draft in a compatible mail app, add the cutter’s address and review the attachment. Nothing sends automatically. Include the PDF if required.</p></div>
-<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Box height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["sheetL","Sheet length",2400,1200,4000],["sheetW","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["desktop","Desktop height",750,650,800],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90]];
+<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Side bay height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["sheetL","Sheet length",2400,1200,4000],["sheetW","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["desktop","Desktop height",750,650,800],["centreH","Centre box height",720,400,1500],["drop","Side bay drop below desk",480,0,1200],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90]];
 function build(p){
  const {left:L,centre:C,right:R,height:H,depth:D,wing:W,leaf:F,drawers:N,trays:T,drawer:A,clearance:G,kerf:K,trim:M}=p;
- const parts=[],sheets=[],b=18,w=R-36,inside=w-2*G,run=W-30;
+ // Centre box: flap and monitor zone, underside at worktop height. Side bays hang 'drop' below it.
+ const HC=p.centreH??H,parts=[],sheets=[],b=18,w=R-36,inside=w-2*G,run=W-30;
  function add(name,a,d,t=18,n=1){
  if(Math.min(a,d)<=0)throw Error('Invalid size for '+name);
  for(let j=0;j<n;j++)parts.push({id:'P'+String(parts.length+1).padStart(2,'0'),name,a,d,t})}
- for(const [name,width,depth] of [['Left',L,W],['Centre',C,D],['Right',R,W]]){
- add(name+' back',Math.max(width,H),Math.min(width,H),12);add(name+' side',H,depth,b,2);add(name+' top / bottom',width-36,depth,b,2)}
+ for(const [name,width,depth,h] of [['Left',L,W,H],['Centre',C,D,HC],['Right',R,W,H]]){
+ add(name+' back',Math.max(width,h),Math.min(width,h),12);add(name+' side',h,depth,b,2);add(name+' top / bottom',width-36,depth,b,2)}
  add('Left shelf',L-36,W,b,p.shelves);add('Worktop flap',C-42,F);add('Monitor header shelf',C-36,D);
  add('Printer platform',w,W);add('Tray base',w,W);add('Paper divider',w,W-20,12,T);
  if(N){add('Drawer face',w-6,A-3,b,N);add('Drawer side',run,A-30,12,2*N);add('Drawer box end',inside-24,A-30,12,2*N);add('Drawer bottom',inside,run,6,N)}
  if(H-36-N*A-36-72*T<420)throw Error('Increase height or reduce drawers / paper slots to leave space for printer and books.');
- if(F+60>H-36||L-36<30||C-42<100)throw Error('Check the opening and flap dimensions.');
+ if(F+60>HC-36||L-36<30||C-42<100)throw Error('Check the opening and flap dimensions. The centre box must be at least the flap depth + 96 mm tall.');
+ if(p.desktop&&(p.drop||0)>p.desktop-36-100)throw Error('The side bays would come within 100 mm of the floor. Reduce the drop.');
  for(const v of [...parts].sort((a,b)=>b.a*b.d-a.a*a.d)){
  const maxA=p.sheetL-2*M,maxD=p.sheetW-2*M;
  if(v.a>maxA||v.d>maxD)throw Error(v.name+' exceeds usable stock with trim and grain. Resize or confirm a larger sheet.');

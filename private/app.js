@@ -11,7 +11,7 @@ let jobs = [],
   opening = 0;
 const fields = {
   width: "Overall width · mm",
-  height: "Box height · mm",
+  height: "Side bay height · mm",
   depth: "Side bay depth · mm",
   desktop: "Worktop height above floor · mm",
   drawers: "Drawers",

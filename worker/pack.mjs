@@ -36,8 +36,8 @@ export function workshop(kind, snap, released) {
     "<h2>Key dimensions</h2><table>" +
     rows(["Overall width", p.left + p.centre + p.right + " mm"]) +
     rows(["Bays (left / centre / right)", p.left + " / " + p.centre + " / " + p.right + " mm"]) +
-    rows(["Box height", p.height + " mm"]) +
-    rows(["Underside of boxes above floor", m.mount + " mm"]) +
+    rows(["Box height (side bays / centre)", p.height + " / " + m.centreHeight + " mm"]) +
+    rows(["Underside above floor (side bays / centre)", m.sides + " / " + m.mount + " mm"]) +
     rows(["Open worktop surface above floor", m.mount + 36 + " mm"]) +
     rows(["Side / centre depth (excluding 12 mm backs)", p.wing + " / " + p.depth + " mm"]) +
     rows(["Flap depth", p.leaf + " mm"]) +

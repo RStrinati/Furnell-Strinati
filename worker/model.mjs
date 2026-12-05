@@ -31,6 +31,9 @@ export function migrate(p, b) {
   delete q.length;
   delete q.width;
   if (q.desktop == null && b) q.desktop = b.desktop;
+  // Before per-bay heights: three equal boxes on one line.
+  if (q.centreH == null) q.centreH = q.height;
+  if (q.drop == null) q.drop = 0;
   return q;
 }
 export const csv = (rows) =>
@@ -89,8 +92,17 @@ export function initial(b, rates = {}) {
     right = Math.round((b.width * 3) / 11),
     num = (v) => typeof v === "number" && Number.isFinite(v),
     pct = (v, d) => (num(v) ? Math.round(v * 10000) / 100 : d);
+  // Centre box covers the flap and monitor zone; side bays share its top line
+  // and hang below the worktop, kept at least 100 mm off the floor.
+  const centreH = Math.max(p.centreH, p.leaf + 120),
+    drop = Math.max(
+      0,
+      Math.min(b.height - centreH, b.desktop - 36 - 100, limit("drop")[1]),
+    );
   return {
     ...p,
+    centreH,
+    drop,
     left: b.width - centre - right,
     centre,
     right,

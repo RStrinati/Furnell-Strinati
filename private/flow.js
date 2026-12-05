@@ -108,7 +108,7 @@ function summary() {
   el("dimension").replaceChildren();
   for (const [label, value] of [
     ["Width", b.width],
-    ["Height", b.height],
+    [desk ? "Side bay height" : "Height", b.height],
     [desk ? "Side depth" : "Depth", b.depth],
   ]) {
     const item = node("div");
@@ -487,6 +487,10 @@ function designPage() {
     ["left", "Left storage (mm)"],
     ["right", "Printer bay (mm)"],
   ]);
+  group(panel, [
+    ["centreH", "Centre box height (mm)"],
+    ["drop", "Side bays below centre (mm)"],
+  ]);
   panel.append(locked, error, output);
   const sizes = details(panel, "Desktop, drawers & clearances");
   group(sizes, [
@@ -525,8 +529,15 @@ function designPage() {
         Number.isFinite(params.centre) ? params.centre + " mm" : "—",
       ),
       line(
-        "Worktop / underside of boxes",
-        params.desktop + " / " + FSGeometry.mountHeight(params) + " mm above floor",
+        "Worktop above floor",
+        params.desktop + " mm",
+      ),
+      line(
+        "Underside: centre / side bays",
+        FSGeometry.mountHeight(params) +
+          " / " +
+          (FSGeometry.mountHeight(params) - params.drop) +
+          " mm above floor",
       ),
     );
     error.replaceChildren();
