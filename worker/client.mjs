@@ -107,7 +107,7 @@ function view(token, q) {
           (o, i) =>
             '<label class="opt"><input type="checkbox" name="opt" value="' + i + '" data-price="' + o.price + '"' +
             (chosen.has(i) ? " checked" : "") + (done || accepted ? " disabled" : "") + "><span>" +
-            esc(o.name) + (o.qty !== 1 && o.code !== "ALLOW" ? " × " + esc(o.qty) : "") + " <small>· " + esc(o.section) + "</small></span><b>+" +
+            esc(o.name) + (o.qty !== 1 && o.code !== "ALLOW" && !o.lengths ?" × " + esc(o.qty) : "") + " <small>· " + esc(o.section) + "</small></span><b>+" +
             aud(o.price * (1 + gst)) + "</b></label>",
         )
         .join("") +

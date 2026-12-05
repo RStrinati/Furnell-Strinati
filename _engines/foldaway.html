@@ -198,15 +198,52 @@ function fromImport(d){
   sections:[{name:'Design & workshop',lines:[{type:'item',code:'DESIGN',qty:p.design},{type:'item',code:'SHOP',qty:p.shop},{type:'item',code:'FINISH',qty:1},{type:'item',code:'DELIVERY',qty:1}]},
    ...(hw.length?[{name:'Hardware & extras',lines:hw}]:[]),{name:'Installation',lines:[{type:'item',code:'INSTALL',qty:p.install}]}]}
 }
+// Timber bought in stock lengths: a Prices row with a Length (mm) and unit 'length' (price per length) or 'm' (price per metre).
+// Cuts are packed longest first into as few lengths as possible, allowing a saw kerf per cut and a trim to square the ends.
+const TIMBER={kerf:4,trim:20,pieces:500};
+function timberStock(r,code){
+ if(!r||!(r.l>0)||!['length','m'].includes(r.u)||!Number.isFinite(r.price))throw Error('For timber, give '+code+' a Length (mm) and the unit length or m in Prices.');
+ return {stock:r.l,each:r.u==='m'?r.price*r.l/1000:r.price}
+}
+function timberPack(cuts,stock,code){
+ if(!Array.isArray(cuts)||!cuts.length)throw Error('Add the cut lengths for '+code+'.');
+ const pieces=[];
+ for(const c of cuts){
+  if(!Number.isInteger(c.qty)||c.qty<1)throw Error('Check the quantity of '+(c.name||c.len+' mm')+' in '+code+'.');
+  if(!(c.len>0))throw Error('Check the cut lengths for '+code+'.');
+  if(c.len>stock-TIMBER.trim)throw Error((c.name||'A cut')+' at '+c.len+' mm is longer than '+code+' ('+stock+' mm less '+TIMBER.trim+' mm trim). Choose a longer stock length or split it.');
+  for(let i=0;i<c.qty;i++)pieces.push({n:String(c.name||''),len:c.len})}
+ if(pieces.length>TIMBER.pieces)throw Error('More than '+TIMBER.pieces+' pieces of '+code+'. Split the line.');
+ pieces.sort((a,b)=>b.len-a.len);
+ const lengths=[];
+ for(const p of pieces){
+  const room=stock-TIMBER.trim,fit=lengths.find(l=>l.used+p.len+TIMBER.kerf<=room+TIMBER.kerf);
+  if(fit){fit.cuts.push(p);fit.used+=p.len+TIMBER.kerf}else lengths.push({cuts:[p],used:p.len+TIMBER.kerf})}
+ return lengths.map(l=>({cuts:l.cuts,off:Math.max(0,Math.round((stock-TIMBER.trim-l.used+TIMBER.kerf)*10)/10)}))
+}
 // Price one line. rates: the parsed price list.
 function linePrice(l,rates){
+ if(l.type==='timber'){
+  const r=rates.get(l.code),{stock,each}=timberStock(r,l.code),lengths=timberPack(l.cuts,stock,l.code);
+  return {code:l.code,name:r.n||l.code,qty:lengths.length,unit:'length',amount:Math.round(lengths.length*each*100)/100,ok:r.ok,supplier:r.s||'',sku:r.k||'',stock,lengths}}
  if(l.type==='allowance'){
   if(!Number.isFinite(l.cost)||!Number.isFinite(l.markup??0))throw Error('Check the cost of '+(l.name||'the allowance'));
   return {code:'ALLOW',name:String(l.name||'Allowance'),qty:1,unit:'job',amount:Math.round(l.cost*(1+(l.markup||0)/100)*100)/100,ok:true}}
  const r=rates.get(l.code);
  if(!r||!Number.isFinite(r.price))throw Error('Add a price for '+l.code+' to Prices, or choose another item.');
  if(!Number.isFinite(l.qty))throw Error('Check the quantity for '+l.code);
- return {code:l.code,name:r.n||l.code,qty:l.qty,unit:r.u,amount:Math.round(l.qty*r.price*100)/100,ok:r.ok}
+ return {code:l.code,name:r.n||l.code,qty:l.qty,unit:r.u,amount:Math.round(l.qty*r.price*100)/100,ok:r.ok,supplier:r.s||'',sku:r.k||''}
+}
+// What to order for an estimate: materials and hardware from its standard lines (not options, labour or allowances), grouped by supplier.
+// Timber is ordered in stock lengths. Lines with the same code are added together.
+function supplierOrder(cost){
+ const skip=['OVERHEAD','ALLOW','DELIVERY'],out=new Map();
+ for(const i of cost.items){
+  if(skip.includes(i.code)||i.unit==='hour'||!(i.qty>0))continue;
+  const key=i.code+'|'+(i.stock||''),o=out.get(key);
+  if(o){o.qty+=i.qty;o.amount+=i.amount;if(!o.sections.includes(i.section))o.sections.push(i.section)}
+  else out.set(key,{supplier:i.supplier||'',sku:i.sku||'',code:i.code,name:i.name||i.code,unit:i.unit,stock:i.stock||null,qty:i.qty,amount:i.amount,sections:[i.section]})}
+ return [...out.values()].map(o=>({...o,qty:Math.round(o.qty*1000)/1000,amount:Math.round(o.amount*100)/100})).sort((a,b)=>(!a.supplier-!b.supplier)||a.supplier.localeCompare(b.supplier)||a.code.localeCompare(b.code))
 }
 // e: estimate design; m: nested cut list (importBuild) or null.
 function estimateCost(e,m,rates){

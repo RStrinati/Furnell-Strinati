@@ -419,6 +419,13 @@ function delivery() {
       ...(cnc
         ? [" · ", link("CNC nest · DXF", "/api/cnc/" + id + "/" + ref), " · ", link("Part schedule · CSV", "/api/parts/" + id + "/" + ref)]
         : [" · No CNC parts in this estimate"]),
+      ...(x.design?.kind === "estimate"
+        ? [
+            ...(x.design.cost?.items?.some((i) => i.lengths) ? [" · ", link("Saw list", "/api/saw/" + id + "/" + ref)] : []),
+            " · ",
+            link("Supplier order", "/api/order/" + id + "/" + ref),
+          ]
+        : []),
     );
     const s = document.createElement("small");
     s.textContent = f.released

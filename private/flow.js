@@ -12,6 +12,7 @@ import {
   estimateDefaults,
   fromImport,
   estimateCost,
+  linePrice,
   layouts,
   bays,
 } from "./calculator.js";
@@ -569,6 +570,7 @@ function importPage() {
   Object.assign(est, { columns: null, dxfText: null, dxfName: null, imageData: null, imageName: null, imageRemoved: false });
   stock = fsParse(x.csv);
   const codes = [...stock.keys()].filter((c) => c !== "OVERHEAD"),
+    timber = codes.filter((c) => stock.get(c).l > 0 && ["length", "m"].includes(stock.get(c).u)),
     output = node("div"),
     error = node("div"),
     dxfInfo = node("p"),
@@ -602,12 +604,20 @@ function importPage() {
     kind.setAttribute("aria-label", "Line type");
     kind.add(new Option("Item", "item"));
     kind.add(new Option("Allowance", "allowance"));
+    kind.add(new Option("Timber", "timber"));
     kind.value = l.type;
     kind.onchange = () => {
+      const keep = l.optional ? { optional: true } : {};
+      if (kind.value === "timber" && !timber.length) {
+        kind.value = l.type;
+        return fail("Add a timber row to Prices first: unit length (or m) and its stock Length in mm.");
+      }
       s.lines[i] =
         kind.value === "item"
-          ? { type: "item", code: codes[0], qty: 1, ...(l.optional ? { optional: true } : {}) }
-          : { type: "allowance", name: "", cost: 0, markup: 0, ...(l.optional ? { optional: true } : {}) };
+          ? { type: "item", code: codes[0], qty: 1, ...keep }
+          : kind.value === "timber"
+            ? { type: "timber", code: timber[0], cuts: [{ name: "", len: 1000, qty: 1 }], ...keep }
+            : { type: "allowance", name: "", cost: 0, markup: 0, ...keep };
       sections();
       changed();
     };
@@ -625,6 +635,50 @@ function importPage() {
       };
       const unit = node("small", stock.get(l.code)?.u || "");
       row.append(pick, number(l.qty, 0, 10000, "any", (v) => (l.qty = v), "Quantity"), unit);
+    } else if (l.type === "timber") {
+      // Timber: the pieces to cut; Studio works out the stock lengths to buy.
+      const pick = node("select");
+      pick.setAttribute("aria-label", "Timber");
+      for (const c of timber) pick.add(new Option(c + " · " + (stock.get(c).n || c) + " · " + stock.get(c).l + " mm", c));
+      if (!timber.includes(l.code)) pick.add(new Option(l.code + " · not timber in Prices", l.code));
+      pick.value = l.code;
+      pick.onchange = () => {
+        l.code = pick.value;
+        changed();
+      };
+      const cuts = node("div", null, "cuts");
+      l.cuts.forEach((c, ci) => {
+        const r = node("div", null, "cut"),
+          name = Object.assign(node("input"), { value: c.name || "", maxLength: 60, placeholder: "e.g. Batten" });
+        name.setAttribute("aria-label", "Piece name");
+        name.oninput = () => {
+          c.name = name.value;
+          changed();
+        };
+        const del = btn("×", () => {
+          l.cuts.splice(ci, 1);
+          sections();
+          changed();
+        });
+        del.title = "Remove this cut";
+        del.disabled = l.cuts.length === 1;
+        r.append(
+          name,
+          number(c.len, 1, 12000, 1, (v) => (c.len = v), "Cut length mm"),
+          node("small", "mm ×"),
+          number(c.qty, 1, 500, 1, (v) => (c.qty = v), "Number of pieces"),
+          del,
+        );
+        cuts.append(r);
+      });
+      const more = btn("Add cut", () => {
+        l.cuts.push({ name: "", len: 1000, qty: 1 });
+        sections();
+        changed();
+      });
+      more.disabled = l.cuts.length >= 40;
+      cuts.append(more, node("small", "", "tsum"));
+      row.append(pick, cuts);
     } else {
       const name = Object.assign(node("input"), { value: l.name, maxLength: 80, placeholder: "e.g. Electrician" });
       name.setAttribute("aria-label", "Allowance name");
@@ -687,6 +741,12 @@ function importPage() {
         }),
         btn("Add allowance", () => {
           s.lines.push({ type: "allowance", name: "", cost: 0, markup: 0 });
+          sections();
+          changed();
+        }),
+        btn("Add timber", () => {
+          if (!timber.length) return fail("Add a timber row to Prices first: unit length (or m) and its stock Length in mm.");
+          s.lines.push({ type: "timber", code: timber[0], cuts: [{ name: "", len: 1000, qty: 1 }] });
           sections();
           changed();
         }),
@@ -822,6 +882,24 @@ function importPage() {
     if (est.imageData) imageView.src = est.imageData;
     imageClear.hidden = !est.image && !est.imageData;
     for (const b of list.querySelectorAll(".eprice")) b.textContent = "";
+    // Under each timber line: the stock lengths to buy and the offcut.
+    list.querySelectorAll(".esection").forEach((box, si) =>
+      box.querySelectorAll(":scope > .eline").forEach((row, li) => {
+        const l = est.sections[si]?.lines[li],
+          sum = row.querySelector(".tsum");
+        if (!sum || l?.type !== "timber") return;
+        try {
+          const t = linePrice(l, stock);
+          sum.textContent =
+            "Buy " + t.qty + " × " + t.stock + " mm · " + t.lengths.reduce((a, x) => a + x.cuts.length, 0) + " pieces · offcut " +
+            Math.round(t.lengths.reduce((a, x) => a + x.off, 0)) + " mm · " + money(t.amount);
+          sum.classList.remove("problem");
+        } catch (e) {
+          sum.textContent = e.message;
+          sum.classList.add("problem");
+        }
+      }),
+    );
     try {
       validateInputs();
       for (const s of est.sections) {

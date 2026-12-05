@@ -450,3 +450,30 @@ body:has(#editor[open]) {
 #decision .eline input[type="checkbox"] {
   width: auto;
 }
+#decision .eline .cuts {
+  flex-basis: 100%;
+  order: 9;
+  padding-left: 12px;
+  border-left: 3px solid #d6d2c8;
+}
+#decision .eline .cut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+#decision .eline .cut input:not([type]) {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+#decision .eline .cut input[type="number"] {
+  width: 80px;
+}
+#decision .eline .tsum {
+  display: block;
+  margin-top: 4px;
+}
+#decision .eline .tsum.problem {
+  color: #9b3b20;
+}

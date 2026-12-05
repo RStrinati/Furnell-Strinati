@@ -212,7 +212,7 @@ export async function operations(api, store, e, path, d, email) {
       headers: { "Content-Type": "application/pdf" },
     });
   }
-  if (["cnc", "parts", "guide"].includes(action)) {
+  if (["cnc", "parts", "guide", "saw", "order"].includes(action)) {
     const snap = snapshot(ref);
     check(snap, "Revision unavailable", 404);
     return workshop(

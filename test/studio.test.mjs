@@ -84,7 +84,9 @@ const rates = {
 const stock = [
   ["Code", "Product", "Unit", "CostAUD", "Status"],
   ...[
-    ["RUNNER", "RUNNER", "pair", 75, "SAMPLE", "", "", "", 0, 0, 0],
+    ["RUNNER", "RUNNER", "pair", 75, "SAMPLE", "Hafele", "H-421", "", 0, 0, 0],
+    ["PINE4219", "Pine DAR 42 x 19", "length", 12.6, "SAMPLE", "Timber Yard", "P4219-54", "", 19, 5400, 42],
+    ["PINE7019", "Pine DAR 70 x 19", "m", 4, "SAMPLE", "Timber Yard", "P7019-36", "", 19, 3600, 70],
     ["CUT", "CUT", "job", 180, "SAMPLE", "", "", "", 0, 0, 0],
     ["DELIVERY", "DELIVERY", "job", 100, "SAMPLE", "", "", "", 0, 0, 0],
     ["PLY18", "PLY18", "sheet", 150, "SAMPLE", "", "", "", 18, 2400, 1200],
@@ -1101,6 +1103,62 @@ test("client links: drafts of real jobs are not shared; public routes are narrow
   for (const p of ["/q/" + t.slice(1), "/q/" + t + "/x", "/q/" + t.toUpperCase(), "/q/"])
     assert.equal((await worker.fetch(new Request(origin + p), env)).status, 403, p);
   assert.deepEqual(seen, ["GET /q/" + t, "POST /q/" + t + "/accept"]);
+});
+
+test("timber lines: cuts packed into stock lengths, saw list and supplier order", async () => {
+  const { timberPack, TIMBER } = await import("../dist/engines.mjs");
+  // Longest first, kerf per cut, trim per length.
+  const packed = timberPack([{ name: "Batten", len: 2400, qty: 5 }, { name: "Noggin", len: 600, qty: 4 }], 5400, "PINE4219");
+  assert.deepEqual(packed.map((l) => l.cuts.map((c) => c.len)), [[2400, 2400], [2400, 2400], [2400, 600, 600, 600, 600]]);
+  assert.equal(packed[0].off, 5400 - TIMBER.trim - 4800 - TIMBER.kerf);
+  assert.equal(timberPack([{ len: 5380, qty: 1 }], 5400, "X").length, 1, "a cut can use the whole length less trim");
+  assert.throws(() => timberPack([{ name: "Rail", len: 5381, qty: 1 }], 5400, "PINE4219"), /Rail at 5381 mm is longer than PINE4219/);
+  const { sheets, go } = fixture();
+  const K = "K-0008";
+  sheets.Jobs.push([K, "", "Batten Client", "", "", "", "", "Consultation"]);
+  const b = { ...brief, product: "CUSTOM", width: 3000, height: 2400, depth: 60, desktop: 0, drawers: 0, shelves: 0, trays: 0, led: false, verified: true };
+  await go("brief/" + K, { version: 0, brief: b });
+  let y = await go("project/" + K);
+  const { estimateDefaults } = await import("../dist/engines.mjs");
+  const e = estimateDefaults(y.rates);
+  e.sections.push({
+    name: "Feature wall",
+    lines: [
+      { type: "timber", code: "PINE4219", cuts: [{ name: "Batten", len: 2400, qty: 5 }, { name: "Noggin", len: 600, qty: 4 }] },
+      { type: "timber", code: "PINE7019", cuts: [{ name: "Cap", len: 3000, qty: 2 }] },
+      { type: "item", code: "RUNNER", qty: 2 },
+      { type: "timber", code: "PINE4219", cuts: [{ name: "Shelf lip", len: 900, qty: 2 }], optional: true },
+    ],
+  });
+  await assert.rejects(go("design/" + K, { version: 1, model: { ...e, sections: [{ name: "X", lines: [{ type: "timber", code: "RUNNER", cuts: [{ len: 100, qty: 1 }] }] }] } }), /Length \(mm\)/);
+  await assert.rejects(go("design/" + K, { version: 1, model: { ...e, sections: [{ name: "X", lines: [{ type: "timber", code: "PINE4219", cuts: [{ len: 100, qty: 0 }] }] }] } }), /cut lengths/);
+  await go("design/" + K, { version: 1, model: e });
+  y = await go("project/" + K);
+  const items = y.design.cost.items;
+  const pine = items.find((i) => i.code === "PINE4219");
+  assert.equal(pine.qty, 3);
+  assert.equal(pine.unit, "length");
+  assert.equal(pine.amount, 37.8);
+  assert.equal(items.find((i) => i.code === "PINE7019").amount, 28.8, "per-metre timber priced by the length");
+  assert.equal(y.design.cost.options[0].qty, 1);
+  await go("draft/" + K, { version: 2 });
+  const R1 = K + "-R1";
+  const saw = await (await go("saw/" + K + "/" + R1)).text();
+  assert.match(saw, /Pre-release copy/);
+  assert.match(saw, /3 × 5,400 mm · 9 pieces/);
+  assert.match(saw, /2400 <small>Batten<\/small>/);
+  assert.match(saw, /Cap/);
+  assert.doesNotMatch(saw, /Shelf lip/, "options are not cut");
+  const order = await (await go("order/" + K + "/" + R1)).text();
+  assert.match(order, /<h2>Hafele<\/h2>/);
+  assert.match(order, /<h2>Timber Yard<\/h2>.*P4219-54.*<td>3<\/td><td>length of 5,400 mm<\/td><td>37.80/s);
+  assert.match(order, /<h2>Hafele<\/h2>.*<h2>Timber Yard<\/h2>.*<h2>Supplier not set in Prices<\/h2>/s);
+  assert.doesNotMatch(order, /INSTALL|DESIGN|OVERHEAD|DELIVERY/);
+  // F/S 02 jobs keep their own pack.
+  await go("configure/" + id, { version: 0, brief: { ...brief, verified: true }, tune: {} });
+  await go("draft/" + id, { version: 1 });
+  await assert.rejects(go("saw/" + id + "/" + id + "-R1"), /custom estimates/);
+  await assert.rejects(go("order/" + id + "/" + id + "-R1"), /custom estimates/);
 });
 
 test("custom design without a DXF gets Studio's nested sheet layout", async () => {

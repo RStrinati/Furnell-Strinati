@@ -25,7 +25,7 @@ write(
       "function ",
       "function ",
     ) +
-    "\nexport {build,cost,fsParse,cutCSV,estimateFrom,defaults,worktop,nest,cutlist,importBuild,importDefaults,importCost,layouts,bays,estimateDefaults,fromImport,linePrice,estimateCost}",
+    "\nexport {build,cost,fsParse,cutCSV,estimateFrom,defaults,worktop,nest,cutlist,importBuild,importDefaults,importCost,layouts,bays,estimateDefaults,fromImport,linePrice,estimateCost,TIMBER,timberPack,supplierOrder}",
 );
 write(
   "dist/calculator.js",

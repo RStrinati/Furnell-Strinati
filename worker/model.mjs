@@ -107,6 +107,19 @@ export function cleanLines(lines, { negative = false } = {}) {
       check(inRange(l.cost, [lo, 1e6]) && inRange(l.markup ?? 0, [0, 200]), "Check the cost and markup of " + l.name);
       return { type: "allowance", name: l.name.trim(), cost: l.cost, markup: l.markup ?? 0, ...(optional ? { optional } : {}) };
     }
+    if (l.type === "timber") {
+      check(/^[A-Z][A-Z0-9_-]{0,30}$/.test(l.code ?? ""), "Choose a timber item");
+      check(Array.isArray(l.cuts) && l.cuts.length >= 1 && l.cuts.length <= 40, "Add 1 to 40 cut lengths for " + l.code);
+      const cuts = l.cuts.map((c) => {
+        check(
+          c && inRange(c.len, [1, 12000]) && Number.isInteger(c.qty) && c.qty >= 1 && c.qty <= 500 &&
+            (c.name == null || (typeof c.name === "string" && c.name.length <= 60)),
+          "Check the cut lengths for " + l.code,
+        );
+        return { len: c.len, qty: c.qty, name: (c.name || "").trim() };
+      });
+      return { type: "timber", code: l.code, cuts, ...(optional ? { optional } : {}) };
+    }
     check(l.type === "item" && /^[A-Z][A-Z0-9_-]{0,30}$/.test(l.code ?? ""), "Choose a price-list item");
     check(inRange(l.qty, [negative ? -10000 : 0, 10000]), "Check the quantity for " + l.code);
     return { type: "item", code: l.code, qty: l.qty, ...(optional ? { optional } : {}) };

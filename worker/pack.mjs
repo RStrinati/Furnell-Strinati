@@ -1,5 +1,5 @@
 import "../dist/geometry.js";
-import { build, cutCSV, importBuild, layouts } from "../dist/engines.mjs";
+import { build, cutCSV, importBuild, layouts, TIMBER, supplierOrder } from "../dist/engines.mjs";
 import { check } from "./auth.mjs";
 import { migrate } from "./model.mjs";
 // Workshop files for a frozen F/S 02 quotation revision. Everything is
@@ -16,6 +16,7 @@ const rows = (cells, tag = "td") => "<tr>" + cells.map((c) => "<" + tag + ">" + 
 export function workshop(kind, snap, released, files) {
   if (snap.brief.product === "CUSTOM") return imported(kind, snap, released, files);
   check(snap.brief.product === "FS02" && snap.design?.p, "Workshop files are set up for F/S 02 only", 404);
+  check(kind !== "saw" && kind !== "order", "Saw lists and supplier orders are made for custom estimates", 404);
   const p = migrate(snap.design.p, snap.brief),
     layout = build(p),
     G = globalThis.FSGeometry,
@@ -90,6 +91,10 @@ function imported(kind, snap, released, files) {
   const d = snap.design;
   check(d?.kind === "import" || d?.kind === "estimate", "This revision has no custom estimate", 404);
   const cut = d.rows?.length > 0;
+  if (kind === "saw" || kind === "order") {
+    check(d.kind === "estimate" && d.cost?.items, "Re-save the estimate to make a " + (kind === "saw" ? "saw list" : "supplier order"), 404);
+    return file(kind === "saw" ? sawList(snap, released) : orderSheet(snap, released), "text/html; charset=utf-8");
+  }
   check(cut || kind === "guide", "This job has no CNC parts: there is no cut list in its estimate", 404);
   const layout = cut ? importBuild({ ...d.p, rows: d.rows }) : { parts: [], sheets: [] },
     name = snap.ref + (released ? "" : "-RFQ");
@@ -157,6 +162,61 @@ function imported(kind, snap, released, files) {
       .join("") +
     "</html>";
   return file(html, "text/html; charset=utf-8");
+}
+const head = (snap, title, released, before) =>
+  '<!doctype html><html lang="en-AU"><meta charset="utf-8"><title>' + esc(snap.ref) + " · " + esc(title) + "</title>" + STYLE +
+  "<h1>" + esc(title) + "</h1><p>" + esc(snap.ref) + " · " + esc(snap.client) + " · " + esc(snap.date) + "</p>" +
+  (released ? '<p class="ok">Released for manufacture. Matches the accepted quotation ' + esc(snap.ref) + ".</p>" : '<p class="flag">' + esc(before) + "</p>");
+const mm = (v) => v.toLocaleString("en-AU") + " mm";
+// Saw list: each timber line packed into stock lengths, with the cuts to take from each length.
+function sawList(snap, released) {
+  const timber = snap.design.cost.items.filter((i) => i.lengths?.length);
+  check(timber.length, "This estimate has no timber lines", 404);
+  return (
+    head(snap, "Saw list", released, "Pre-release copy. Do not cut until the job is released for manufacture.") +
+    "<p><small>Cut longest first. Allows " + TIMBER.kerf + " mm per saw cut and " + TIMBER.trim + " mm per length to square the ends. Check every length for splits, twist and knots before marking out.</small></p>" +
+    timber
+      .map(
+        (i) =>
+          "<h2>" + esc(i.name) + " · " + esc(i.section) + "</h2><p>" + esc(i.code) + " · " + i.lengths.length + " × " + mm(i.stock) +
+          " · " + i.lengths.reduce((a, l) => a + l.cuts.length, 0) + " pieces</p><table>" +
+          rows(["", "Length", "Cuts (mm)", "Offcut"], "th") +
+          i.lengths
+            .map(
+              (l, n) =>
+                '<tr><td><span class="box"></span></td><td>' + (n + 1) + "</td><td>" +
+                l.cuts.map((c) => esc(c.len) + (c.n ? " <small>" + esc(c.n) + "</small>" : "")).join(" · ") +
+                "</td><td>" + esc(mm(l.off)) + "</td></tr>",
+            )
+            .join("") +
+          "</table>",
+      )
+      .join("") +
+    "</html>"
+  );
+}
+// Supplier order: materials and hardware from the quotation's standard lines, by supplier.
+function orderSheet(snap, released) {
+  const lines = supplierOrder(snap.design.cost),
+    groups = Map.groupBy(lines, (l) => l.supplier || "Supplier not set in Prices");
+  check(lines.length, "This estimate has nothing to order", 404);
+  return (
+    head(snap, "Supplier order", released, "Pre-release copy: for supplier pricing only. Do not order until the job is released for manufacture.") +
+    "<p><small>From the standard lines of " + esc(snap.ref) + " (options the client did not take are left out). Labour, delivery and allowances are not listed. Add approved variations by hand.</small></p>" +
+    [...groups]
+      .map(
+        ([supplier, list]) =>
+          "<h2>" + esc(supplier) + "</h2><table>" +
+          rows(["SKU", "Code", "Product", "Qty", "Unit", "Est. cost AUD"], "th") +
+          list
+            .map((l) => rows([l.sku || "—", l.code, l.name, l.qty, l.stock ? "length of " + mm(l.stock) : l.unit || "", l.amount.toFixed(2)]))
+            .join("") +
+          rows(["", "", "", "", "Total", list.reduce((a, l) => a + l.amount, 0).toFixed(2)]) +
+          "</table>",
+      )
+      .join("") +
+    "<p><small>Costs are Studio's price-list rates before GST. Confirm stock, price and lead time with each supplier.</small></p></html>"
+  );
 }
 // Add a visible RFQ ONLY note at the start of the DXF's ENTITIES section.
 function stamp(body) {
