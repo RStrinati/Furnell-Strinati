@@ -556,3 +556,38 @@ test("F/S 02 delivery: accept, deposit, release, fabrication, final invoice, clo
   // Test projects never move the live Jobs register.
   assert.equal(sheets.Jobs[1][7], "Consultation");
 });
+
+test("call sheet saves brief and design together, with fine-tune, until accepted", async () => {
+  const { go } = fixture();
+  const b = { ...brief, verified: true };
+  const blank = await go("project/" + id);
+  assert.ok(blank.rates && blank.csv, "call sheet can price before a brief exists");
+  await go("configure/" + id, { version: 0, brief: b, tune: {} });
+  let y = await go("project/" + id);
+  assert.deepEqual(y.brief, b);
+  assert.deepEqual(y.design.p, { ...y.initial, led: b.led });
+  assert.equal(Math.round(y.design.cost.price * 100) / 100, y.quick.target);
+  await go("configure/" + id, { version: y.version, brief: b, tune: { left: 500, drop: 400 } });
+  y = await go("project/" + id);
+  assert.equal(y.design.p.left, 500);
+  assert.equal(y.design.p.drop, 400);
+  assert.equal(y.design.p.left + y.design.p.centre + y.design.p.right, b.width);
+  const same = await go("configure/" + id, { version: y.version, brief: b, tune: { left: 500, drop: 400 } });
+  assert.equal(same.version, y.version, "no change, no new version");
+  await assert.rejects(
+    go("configure/" + id, { version: y.version, brief: { ...b, product: "FS01" }, tune: {} }),
+    /F\/S 02/,
+  );
+  await assert.rejects(
+    go("configure/" + id, { version: y.version, brief: b, tune: { drop: 900 } }),
+    /floor/,
+  );
+  await go("draft/" + id, { version: y.version });
+  y = await go("project/" + id);
+  await go("progress/" + id, { version: y.version, step: "accept", confirm: id + "-R1" });
+  y = await go("project/" + id);
+  await assert.rejects(
+    go("configure/" + id, { version: y.version, brief: b, tune: {} }),
+    /locked/,
+  );
+});

@@ -25,7 +25,7 @@ write(
       "function ",
       "function ",
     ) +
-    "\nexport {build,cost,fsParse,cutCSV,estimateFrom}",
+    "\nexport {build,cost,fsParse,cutCSV,estimateFrom,defaults}",
 );
 write(
   "dist/calculator.js",
@@ -59,5 +59,7 @@ for (const file of [
   "flow.css",
   "flow.js",
   "geometry.js",
+  "call.js",
+  "call.css",
 ])
   write("dist/" + file, read("private/" + file));

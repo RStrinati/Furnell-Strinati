@@ -108,6 +108,8 @@ export default {
         "/flow.js",
         "/calculator.js",
         "/geometry.js",
+        "/call.js",
+        "/call.css",
       ].includes(p)
     )
       return new Response("Not found", { status: 404 });

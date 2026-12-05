@@ -187,7 +187,8 @@ export async function operations(api, store, e, path, d, email) {
   if (action !== "project")
     check(version === d.version, "Project changed. Reopen before saving.", 409);
   check(
-    !flow.steps.accept || !["brief", "design", "draft", "issue"].includes(action),
+    !flow.steps.accept ||
+      !["brief", "design", "draft", "issue", "configure"].includes(action),
     "Accepted on " +
       flow.accepted?.ref +
       ". The brief, design and quotation are locked; record variations in the step notes.",
@@ -276,9 +277,28 @@ export async function operations(api, store, e, path, d, email) {
     history: history.map((r) => ({ ref: r[0], status: r[5], total: r[8] })),
   };
   if (action === "project") info.events = await appointments(api, id, consult);
+  // Call sheet: save the brief and the F/S 02 design in one step. The layout
+  // starts from the shared defaults; only the listed fine-tune values override.
+  if (action === "configure") {
+    const b = validate(d.brief);
+    check(b.product === "FS02", "The call sheet is set up for F/S 02");
+    const { rates: r, stockRows: s } = await getRates();
+    const p = initial(b, r),
+      tune = d.tune && typeof d.tune === "object" ? d.tune : {};
+    for (const k of ["left", "right", "centreH", "drop", "leaf", "depth"])
+      if (tune[k] != null) {
+        check(Number.isFinite(tune[k]), "Check " + k);
+        p[k] = tune[k];
+      }
+    p.centre = b.width - p.left - p.right;
+    const model = study(b, p, s);
+    if (equal(brief, b) && equal(design, model)) return { version };
+    return save(b, model, "Design");
+  }
   if (!brief) {
     check(action === "project", "Save a brief first");
-    return info;
+    const { rates: r, stockRows: s } = await getRates();
+    return { ...info, rates: r, csv: csv(s) };
   }
   async function getRates() {
     const [[rateTable], [stockRows]] = await Promise.all([

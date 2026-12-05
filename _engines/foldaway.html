@@ -70,6 +70,14 @@ function estimateFrom(a,gst){
  const labour=r2(sum(['DESIGN','SHOP','INSTALL'])),overhead=r2(sum(['OVERHEAD'])),cost=r2(a.loaded),target=r2(a.price),total=target*(1+gst);
  return {cost,target,labour,overhead,supply:r2(a.base-labour-overhead),sample:a.sample,range:'AUD '+(Math.floor(total*.9/50)*50).toLocaleString('en-AU')+' - '+(Math.ceil(total*1.1/50)*50).toLocaleString('en-AU'),tax:gst?'including GST':'no GST added'}
 }
+// Default F/S 02 layout for a brief. Shared by Studio's server and call sheet.
+function defaults(b,r={}){
+ const p=Object.fromEntries(fields.map(([k,,v])=>[k,v])),num=v=>typeof v==='number'&&Number.isFinite(v),pct=(v,d)=>num(v)?Math.round(v*10000)/100:d;
+ const centre=Math.min(1180,Math.round(b.width*6/11)),right=Math.round(b.width*3/11),centreH=Math.max(p.centreH,p.leaf+120);
+ const drop=Math.max(0,Math.min(b.height-centreH,b.desktop-36-100,1200));
+ return {...p,centreH,drop,left:b.width-centre-right,centre,right,height:b.height,wing:b.depth,depth:Math.min(200,b.depth),shelves:b.shelves,trays:b.trays,drawers:b.drawers,desktop:b.desktop,led:b.led,
+ design:num(r.design)?r.design:p.design,shop:num(r.shop)?r.shop+b.drawers:p.shop,install:num(r.install)?r.install:p.install,risk:pct(r.risk,p.risk),margin:pct(r.margin,p.margin)}
+}
 function cutCSV(m,ref,released){
  return [(released?'RELEASED FOR MANUFACTURE':'RFQ ONLY - DO NOT CUT')+',Sheet,Part ID,Part,Plywood mm,Qty,A along grain mm,B mm,X mm,Y mm,Edge treatment',...m.parts.map(v=>[ref,v.sheet,v.id,v.name,v.t,1,v.a,v.d,v.x,v.y,'Raw edges'].join(','))].join('\r\n')
 }

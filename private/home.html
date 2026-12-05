@@ -52,7 +52,14 @@
         <p>Private calendar entry. No invitations or notifications.</p>
       </section>
       <section id="briefSection">
-        <h2>02 &nbsp; Design brief</h2>
+        <h2>02 &nbsp; Call sheet</h2>
+        <p id="callSummary">
+          On the phone: take sizes and add-ons with a live price, then save
+          and create the quote.
+        </p>
+        <button id="callOpen">Open call sheet</button>
+        <details id="briefDetails">
+          <summary>Brief form (entertainment unit, or edit fields directly)</summary>
         <form id="brief" autocomplete="off">
           <div class="grid" id="fields">
             <label
@@ -79,6 +86,7 @@
             Save &amp; review estimate →
           </button>
         </form>
+        </details>
       </section>
       <section id="tools">
         <h2>03 &nbsp; Quick Quote</h2>
@@ -153,7 +161,41 @@
       ><button id="next"></button>
     </div>
   </dialog>
+  <link rel="stylesheet" href="/call.css" />
+  <dialog id="call" aria-labelledby="callTitle">
+    <div class="cbar">
+      <button id="callClose" class="quiet">← Project</button
+      ><strong id="callTitle"></strong><a id="callPhone"></a>
+    </div>
+    <div id="callMsg" role="alert"></div>
+    <div class="cwrap">
+      <div class="cleft">
+        <div class="cview">
+          <div id="callDrawing"></div>
+          <div class="ctoggle">
+            <button type="button" data-closed="0" aria-pressed="true">Open</button
+            ><button type="button" data-closed="1" aria-pressed="false">Closed</button>
+          </div>
+        </div>
+        <div id="callDims" class="cdims"></div>
+        <div class="cprice">
+          <small>Price before GST</small>
+          <div id="callPrice" class="camount"></div>
+          <div id="callRange"></div>
+          <div id="callAddons"></div>
+          <p id="callFlag" class="cflag" hidden></p>
+        </div>
+      </div>
+      <form id="callForm" class="cright" autocomplete="off" novalidate></form>
+    </div>
+    <div class="cfoot">
+      <span id="callState"></span>
+      <button type="button" id="callSave" class="quiet">Save</button
+      ><button type="button" id="callQuote">Save &amp; create quote</button>
+    </div>
+  </dialog>
   <script src="/geometry.js"></script>
   <script src="/app.js"></script>
   <script type="module" src="/flow.js"></script>
+  <script type="module" src="/call.js"></script>
 </html>

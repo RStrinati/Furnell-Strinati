@@ -6,6 +6,7 @@ import {
   cost,
   fsParse,
   estimateFrom,
+  defaults,
 } from "../dist/engines.mjs";
 const limit = (k) => fields.find((f) => f[0] === k).slice(3, 5);
 // One FS02 product specification. The brief, Quick Quote and Design all
@@ -82,45 +83,12 @@ export function validate(b) {
     b.material.trim() && typeof b.led === "boolean",
     "Confirm material and lighting",
   );
+  check(b.wall == null || (typeof b.wall === "string" && b.wall.length <= 200), "Check wall");
   return b;
 }
-// Default layout for a brief. Labour, contingency and margin come from the
-// Studio Rates sheet when present, so pricing is managed in one place.
-export function initial(b, rates = {}) {
-  const p = Object.fromEntries(fields.map(([k, label, v]) => [k, v]));
-  const centre = Math.min(1180, Math.round((b.width * 6) / 11)),
-    right = Math.round((b.width * 3) / 11),
-    num = (v) => typeof v === "number" && Number.isFinite(v),
-    pct = (v, d) => (num(v) ? Math.round(v * 10000) / 100 : d);
-  // Centre box covers the flap and monitor zone; side bays share its top line
-  // and hang below the worktop, kept at least 100 mm off the floor.
-  const centreH = Math.max(p.centreH, p.leaf + 120),
-    drop = Math.max(
-      0,
-      Math.min(b.height - centreH, b.desktop - 36 - 100, limit("drop")[1]),
-    );
-  return {
-    ...p,
-    centreH,
-    drop,
-    left: b.width - centre - right,
-    centre,
-    right,
-    height: b.height,
-    wing: b.depth,
-    depth: Math.min(200, b.depth),
-    shelves: b.shelves,
-    trays: b.trays,
-    drawers: b.drawers,
-    desktop: b.desktop,
-    led: b.led,
-    design: num(rates.design) ? rates.design : p.design,
-    shop: num(rates.shop) ? rates.shop + b.drawers : p.shop,
-    install: num(rates.install) ? rates.install : p.install,
-    risk: pct(rates.risk, p.risk),
-    margin: pct(rates.margin, p.margin),
-  };
-}
+// Default layout for a brief, shared with the call sheet in the browser.
+// Labour, contingency and margin come from the Studio Rates sheet.
+export const initial = (b, rates = {}) => defaults(b, rates);
 export function study(b, p0, stock) {
   const p = migrate(p0, b);
   check(p && typeof p === "object", "Invalid design");
