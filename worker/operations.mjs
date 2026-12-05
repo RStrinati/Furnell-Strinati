@@ -167,6 +167,22 @@ export async function operations(api, store, e, path, d, email) {
     validate(d.brief);
     estimate(d.brief, (await getRates()).rates);
     if (equal(brief, d.brief)) return { version };
+    if (
+      design &&
+      [
+        "product",
+        "width",
+        "height",
+        "depth",
+        "drawers",
+        "shelves",
+        "trays",
+        "desktop",
+        "led",
+        "material",
+      ].every((k) => brief[k] === d.brief[k])
+    )
+      return save(d.brief, design, "Design");
     check(
       !design || d.reset === true,
       "Confirm resetting the working design",

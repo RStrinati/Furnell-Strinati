@@ -87,6 +87,8 @@ export default {
     }
     if (
       [
+        "/quote.html",
+        "/foldaway.html",
         "/studio",
         "/studio/",
         "/studio/index.html",
@@ -102,8 +104,10 @@ export default {
         "/app.js",
         "/style.css",
         "/cabinet.html",
-        "/foldaway.html",
-        "/quote.html",
+        "/flow.css",
+        "/flow.js",
+        "/calculator.js",
+        "/geometry.js",
       ].includes(p)
     )
       return new Response("Not found", { status: 404 });

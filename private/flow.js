@@ -1,0 +1,792 @@
+import {
+  build,
+  cost,
+  fsParse,
+  fields as specs,
+  price,
+  cutCSV,
+  draft,
+} from "./calculator.js";
+const el = (id) => document.getElementById(id),
+  dialog = el("editor"),
+  frame = el("frame");
+const money = (v) =>
+  new Intl.NumberFormat("en-AU", {
+    style: "currency",
+    currency: "AUD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(v);
+const node = (tag, text, cls) => {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+};
+const btn = (title, fn) => {
+  const b = node("button", title);
+  b.type = "button";
+  b.onclick = fn;
+  return b;
+};
+const line = (label, val) => {
+  const n = node("div", null, "line");
+  n.append(node("span", label), node("b", val));
+  return n;
+};
+function details(where, title, open = false) {
+  const d = node("details");
+  d.open = open;
+  d.append(node("summary", title));
+  where.append(d);
+  return d;
+}
+const panel = el("decision"),
+  extra = el("advanced"),
+  next = el("next"),
+  back = el("prev");
+let drafted = false,
+  step,
+  desk,
+  params,
+  stock,
+  closed,
+  dirty,
+  busy,
+  ready,
+  model,
+  adjust,
+  scenario,
+  mediaBaseline;
+const message = (s) => (el("feedback").textContent = s);
+function inputs(parent, keys, values, update) {
+  const group = node("div", null, "inputs");
+  for (const [key, label, min, max, increment = 1] of keys) {
+    const field = node("label", label),
+      input = node("input");
+    input.type = "number";
+    input.min = min;
+    input.max = max;
+    input.required = true;
+    input.step = increment;
+    input.value = values[key];
+    input.id = "edit-" + key;
+    input.oninput = () => {
+      values[key] = input.valueAsNumber;
+      update();
+    };
+    field.append(input);
+    group.append(field);
+  }
+  parent.append(group);
+}
+function validateInputs() {
+  for (const i of panel.querySelectorAll("input"))
+    if (!i.checkValidity()) {
+      i.closest("details")?.setAttribute("open", "");
+      throw Error(
+        "Check " +
+          i.parentElement.textContent +
+          " (" +
+          i.min +
+          " to " +
+          i.max +
+          ").",
+      );
+    }
+}
+function summary() {
+  const b = x.brief;
+  el("productTitle").textContent = desk
+    ? "F/S 02   /   Folding workstation"
+    : "F/S 01   /   Entertainment unit";
+  el("jobTitle").textContent = x.id + "   /   " + x.client;
+  el("jobStatus").textContent = x.test
+    ? "Test project · Issue disabled"
+    : x.stage;
+  el("dimension").replaceChildren();
+  for (const [label, value] of [
+    ["Width", b.width],
+    ["Height", b.height],
+    [desk ? "Closed depth" : "Depth", b.depth],
+  ]) {
+    const item = node("div");
+    item.append(node("small", label), node("b", value + " mm"));
+    el("dimension").append(item);
+  }
+  const scope = el("scope");
+  scope.replaceChildren(
+    node("small", "From the brief"),
+    node(
+      "p",
+      [
+        b.material,
+        b.finish && "Finish — " + b.finish,
+        desk && b.desktop && "Desktop " + b.desktop + " mm",
+        b.led && "Integrated LED",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+    node(
+      "p",
+      [
+        b.drawers + " drawers",
+        b.shelves + " shelves",
+        desk && b.trays + " paper dividers",
+        b.storage,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+  );
+  const d = details(scope, "Hardware, installation & notes");
+  for (const [k, v] of [
+    ["Hardware", b.hardware],
+    ["Installation", b.install],
+    ["Notes", b.notes],
+  ])
+    if (v) d.append(node("small", k), node("p", v));
+}
+function draw(p, m) {
+  const target = el("drawing");
+  if (desk) {
+    const geometry = FSGeometry.model(p, m.parts);
+    target.innerHTML = FSGeometry.svg(geometry, closed);
+    el("viewActions").replaceChildren(
+      ...["Open", "Closed"].map((label, i) => {
+        const control = btn(label, () => {
+          closed = !!i;
+          draw(p, m);
+        });
+        control.setAttribute("aria-pressed", String(closed === !!i));
+        return control;
+      }),
+    );
+  } else {
+    const b = x.brief,
+      units =
+        x.design?.state?.cabinets ||
+        Array.from({ length: Math.ceil(b.width / 600) }, () => ({
+          width: 1,
+          qty: 1,
+        }));
+    const widths = units.flatMap((c) =>
+      Array(Math.min(50, Number(c.qty) || 1)).fill(Number(c.width)),
+    );
+    let start = 0,
+      total = widths.reduce((a, b) => a + b, 0);
+    const h = (900 * b.height) / b.width;
+    target.innerHTML =
+      '<svg role="img" aria-label="Indicative cabinet elevation" viewBox="-10 -10 920 ' +
+      (h + 20) +
+      '">' +
+      widths
+        .map((w, i) => {
+          const size = (900 * w) / total,
+            pos = start;
+          start += size;
+          return (
+            '<rect x="' +
+            pos +
+            '" y="0" width="' +
+            size +
+            '" height="' +
+            h +
+            '" fill="#dfc5a4" stroke="#624d39" stroke-width="2"/>' +
+            (i < b.drawers
+              ? '<path d="M' +
+                pos +
+                " " +
+                h * 0.35 +
+                "h" +
+                size +
+                '" stroke="#624d39" stroke-width="2"/>'
+              : "")
+          );
+        })
+        .join("") +
+      "</svg>";
+    el("viewActions").replaceChildren(node("small", "Indicative bay layout"));
+  }
+}
+function preview() {
+  const p = x.design?.p || x.initial;
+  try {
+    draw(p, desk ? build(p) : null);
+  } catch (e) {
+    el("drawing").replaceChildren(node("p", e.message, "problem"));
+    el("viewActions").replaceChildren();
+  }
+}
+function estimatePage() {
+  preview();
+  const b = x.brief,
+    q = x.quick;
+  panel.append(
+    node("small", "Preliminary estimate · AUD"),
+    node("div", money(q.target), "amount"),
+    node(
+      "div",
+      "Indicative range " + q.range.replace("AUD ", "$").replace(" - ", " – $"),
+      "range",
+    ),
+    node(
+      "p",
+      q.tax +
+        " · " +
+        (b.verified ? "Site dimensions verified" : "Provisional dimensions"),
+    ),
+  );
+  if (b.budget) panel.append(line("Client budget", b.budget));
+  if (x.rates.approved !== 1)
+    panel.append(
+      node(
+        "p",
+        "Sample rates only. Confirm supplier prices before issuing a quotation.",
+        "flag",
+      ),
+    );
+  const c = details(panel, "How the price is calculated", true);
+  c.append(
+    line("Materials & hardware", money(q.supply)),
+    line("Labour", money(q.labour)),
+    line("Overhead", money(x.rates.overhead)),
+    line("Contingency", money(q.cost - q.supply - q.labour - x.rates.overhead)),
+    line("Estimated cost", money(q.cost)),
+    line(
+      "Gross margin · " + Math.round(100 * x.rates.margin) + "%",
+      money(q.target - q.cost),
+    ),
+  );
+  const d = details(panel, "Compare extra costs");
+  d.append(
+    node(
+      "p",
+      "Try an allowance for work outside the brief. This comparison won’t change the project or the draft.",
+    ),
+  );
+  const output = node("p");
+  adjust = { extra: 0, shop: 0, site: 0 };
+  inputs(
+    d,
+    [
+      ["extra", "Extra supply ($)", 0, 99999, 0.01],
+      ["shop", "Workshop hours", 0, 999, 0.25],
+      ["site", "Install hours", 0, 999, 0.25],
+    ],
+    adjust,
+    () => {
+      try {
+        validateInputs();
+        const trial = price({ ...q.p, ...adjust }, x.rates);
+        output.textContent =
+          "With extras " + money(trial.target) + " · " + trial.range;
+      } catch (e) {
+        output.textContent = e.message;
+      }
+    },
+  );
+  d.append(output);
+  extra.append(
+    node(
+      "p",
+      desk
+        ? "Width, drawers and extra shelves drive the estimate. Design checks the actual sheet layout, hardware and labour against this allowance."
+        : "Quick Quote uses the cabinet count, drawers and extra shelves. Check the stock mapping and quantities in Cabinet Drafter before preparing a draft.",
+    ),
+  );
+}
+function download(name, body, type) {
+  const a = node("a");
+  a.href = URL.createObjectURL(new Blob([body], { type }));
+  a.download = x.id + "-" + name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function workshop(p, m, a) {
+  extra.replaceChildren();
+  const d = details(extra, "Material quantities & labour");
+  for (const item of a.items) {
+    const r = stock.get(item.code);
+    d.append(
+      line(
+        (r?.n || item.code) + " · " + item.qty + " " + r.u,
+        money(item.amount),
+      ),
+    );
+  }
+  const plan = details(extra, "Sheet layouts & panel schedule");
+  plan.append(
+    node(
+      "p",
+      "For supplier pricing only. Verify dimensions, fixings, hardware clearances and stock before manufacture.",
+      "flag",
+    ),
+  );
+  plan.append(
+    btn("Panel CSV", () => download("RFQ.csv", cutCSV(m, x.id), "text/csv")),
+    btn("Blank outlines · DXF", () =>
+      download(
+        "RFQ.dxf",
+        FSGeometry.dxf(FSGeometry.model(p, m.parts)),
+        "application/dxf",
+      ),
+    ),
+    btn("Supplier email draft", () =>
+      download("RFQ.eml", draft(m, x.id, p), "message/rfc822"),
+    ),
+    btn("Print layouts", () => window.print()),
+  );
+  const maps = node("div", null, "grid");
+  for (const s of m.sheets) {
+    const n = node("div");
+    n.append(
+      node(
+        "small",
+        "Sheet " + s.id + " · " + s.t + " mm · " + p.length + " × " + p.width,
+      ),
+    );
+    const fig = node("div");
+    fig.innerHTML =
+      '<svg viewBox="0 0 ' +
+      p.length +
+      " " +
+      p.width +
+      '"><rect width="100%" height="100%" fill="#e1e3da"/>' +
+      s.items
+        .map(
+          (v) =>
+            '<rect x="' +
+            v.x +
+            '" y="' +
+            v.y +
+            '" width="' +
+            v.a +
+            '" height="' +
+            v.d +
+            '" fill="#e9cba7" stroke="#52483b" stroke-width="3"/><text x="' +
+            (v.x + v.a / 2) +
+            '" y="' +
+            (v.y + v.d / 2) +
+            '" text-anchor="middle" dominant-baseline="central" font-size="' +
+            Math.min(56, v.d / 2, v.a / 3) +
+            '">' +
+            v.id +
+            "</text>",
+        )
+        .join("") +
+      "</svg>";
+    n.append(fig);
+    maps.append(n);
+  }
+  plan.append(maps);
+  const table = node("table");
+  for (const row of [
+    ["Part", "Name", "Blank (mm)", "Ply", "Sheet"],
+    ...m.parts.map((v) => [v.id, v.name, v.a + " × " + v.d, v.t, v.sheet]),
+  ]) {
+    const tr = node("tr");
+    for (const value of row)
+      tr.append(node(row[0] === "Part" ? "th" : "td", value));
+    table.append(tr);
+  }
+  plan.append(table);
+}
+
+function designPage() {
+  if (!desk) {
+    preview();
+    panel.append(
+      node("h2", "Cabinet layout"),
+      node(
+        "p",
+        "Cabinet Drafter below uses this project’s dimensions and price list. Check the bays, then map stock for each material.",
+      ),
+      line("Quick Quote", money(x.quick.target)),
+      node(
+        "p",
+        "Cabinet costs are for review. The draft uses the preliminary estimate until detailed costs are verified.",
+        "flag",
+      ),
+      btn("Go to Cabinet Drafter ↓", () =>
+        frame.scrollIntoView({ block: "start" }),
+      ),
+    );
+    frame.hidden = false;
+    next.disabled = true;
+    ready = false;
+    frame.onload = () => {
+      try {
+        const w = frame.contentWindow;
+        if (!w.studioLoad)
+          throw Error("Reopen Studio to reload Cabinet Drafter.");
+        w.studioLoad(x);
+        ready = true;
+        mediaBaseline = JSON.stringify(w.studioSave());
+        next.disabled = false;
+        w.document.addEventListener("input", () => (dirty = true));
+        w.document.addEventListener("change", () => (dirty = true));
+      } catch (e) {
+        message(e.message);
+      }
+    };
+    frame.src = "/cabinet.html";
+    return;
+  }
+  const b = x.brief;
+  params = { ...(x.design?.p || x.initial) };
+  stock = fsParse(x.csv);
+  const output = node("div"),
+    locked = node("div"),
+    error = node("div");
+  panel.append(
+    node("h2", "Bay layout"),
+    node(
+      "p",
+      "Set the two side widths. The desk fills the remaining space within " +
+        b.width +
+        " mm.",
+    ),
+  );
+  const group = (where, items) =>
+    inputs(
+      where,
+      items.map(([key, name]) => {
+        const [, label, , min, max] = specs.find((s) => s[0] === key);
+        return [
+          key,
+          name || label,
+          min,
+          max,
+          ["design", "shop", "install", "margin", "risk", "kerf"].includes(key)
+            ? 0.1
+            : 1,
+        ];
+      }),
+      params,
+      () => {
+        dirty = true;
+        refresh();
+      },
+    );
+  group(panel, [
+    ["left", "Left storage (mm)"],
+    ["right", "Printer bay (mm)"],
+  ]);
+  panel.append(locked, error, output);
+  const sizes = details(panel, "Desktop, drawers & clearances");
+  group(sizes, [
+    ["leaf", "Fold-down depth (mm)"],
+    ["depth", "Centre box depth (mm)"],
+    ["drawer", "Drawer pitch (mm)"],
+    ["clearance", "Runner gap per side (mm)"],
+  ]);
+  const labour = details(panel, "Labour, contingency & margin");
+  group(labour, [["design"], ["shop"], ["install"], ["risk"], ["margin"]]);
+  const stockInfo = details(panel, "Sheet size & cutting allowances");
+  group(stockInfo, [
+    ["length", "Sheet length (mm)"],
+    ["width", "Sheet width (mm)"],
+    ["kerf", "Saw kerf (mm)"],
+    ["trim", "Edge trim (mm)"],
+  ]);
+  stockInfo.append(
+    node(
+      "p",
+      "Sheet sizes must match supplier stock. The saw allowance and trim reduce usable area.",
+    ),
+  );
+  panel.append(
+    btn("Reset to saved layout", () => {
+      dirty = false;
+      show("design");
+    }),
+  );
+  function refresh() {
+    params.centre = b.width - params.left - params.right;
+    output.replaceChildren();
+    locked.replaceChildren(
+      line(
+        "Desk bay",
+        Number.isFinite(params.centre) ? params.centre + " mm" : "—",
+      ),
+    );
+    error.replaceChildren();
+    model = null;
+    next.disabled = true;
+    extra.replaceChildren();
+    message("");
+    el("workState").textContent = dirty
+      ? "Unsaved design"
+      : x.design
+        ? "Saved design"
+        : "From the brief";
+    try {
+      validateInputs();
+      if (params.centre < 500 || params.centre > 2300)
+        throw Error(
+          "Adjust the side widths to leave 500–2,300 mm for the desk.",
+        );
+      const m = build(params);
+      draw(params, m);
+      const a = cost(params, m, stock, "stock"),
+        diff = +(a.price - x.quick.target).toFixed(2);
+      output.append(
+        line(
+          "Panel layout",
+          m.parts.length + " panels · " + m.sheets.length + " sheets",
+        ),
+        line("Cost incl. contingency", money(a.loaded)),
+        line("Design price before GST", money(a.price)),
+        node(
+          "p",
+          diff === 0
+            ? "Matches Quick Quote."
+            : money(Math.abs(diff)) +
+                (diff > 0 ? " above" : " below") +
+                " Quick Quote.",
+        ),
+      );
+      if (a.sample)
+        output.append(
+          node("p", "Sample costs · For pricing only. Do not cut.", "flag"),
+        );
+      workshop(params, m, a);
+      model = { ...params };
+      next.disabled = false;
+    } catch (e) {
+      error.append(node("p", e.message, "problem"));
+      el("drawing").replaceChildren(
+        node("p", "Adjust the layout to update the preview."),
+      );
+      el("viewActions").replaceChildren();
+    }
+  }
+  refresh();
+}
+function reviewPage() {
+  preview();
+  const d = x.design,
+    q = x.quick,
+    amount = desk ? d.cost.price : q.target,
+    tax = Math.round(amount * x.rates.gst * 100) / 100;
+  const history = x.history,
+    latest = history.at(-1);
+  panel.append(
+    node("small", "Draft total · AUD"),
+    node("div", money(Math.round(amount * 100) / 100 + tax), "amount"),
+    line("Quick Quote before GST", money(q.target)),
+    line(
+      desk ? "Saved design before GST" : "Estimate before GST",
+      money(amount),
+    ),
+    line("GST", money(tax)),
+  );
+  if (desk)
+    panel.append(
+      line(
+        "Material take-off",
+        d.panels + " panels · " + d.sheets.length + " sheets",
+      ),
+    );
+  panel.append(
+    node(
+      "p",
+      desk
+        ? "The draft uses the saved design and current supplier rates."
+        : "The draft uses the preliminary allowance. Detailed cabinet costs still need review.",
+    ),
+  );
+  const flags = [
+    x.test && "Test project",
+    !x.brief.verified && "Provisional measurements",
+    (!desk || d.cost?.sample || x.rates.approved !== 1) && "Unverified rates",
+    x.rates.identity !== 1 && "Business details unconfirmed",
+  ].filter(Boolean);
+  if (flags.length)
+    panel.append(node("p", flags.join(" · ") + ". Issue disabled.", "flag"));
+  if (latest) {
+    panel.append(node("h2", "Quotation history"));
+    const list = node("div", null, "links");
+    for (const a of el("revisions").querySelectorAll("a"))
+      list.append(a.cloneNode(true));
+    panel.append(list);
+  }
+  panel.append(
+    node(
+      "p",
+      "An unchanged draft is reused. Changes create a new revision. Nothing is sent to the client.",
+    ),
+  );
+}
+function isDirty() {
+  return (
+    dirty ||
+    (step === "design" &&
+      !desk &&
+      ready &&
+      mediaBaseline !== JSON.stringify(frame.contentWindow.studioSave()))
+  );
+}
+function discard() {
+  return (
+    !busy && (!isDirty() || confirm("Leave without saving design changes?"))
+  );
+}
+function leave(brief = false) {
+  if (!discard()) return;
+  dialog.close();
+  if (brief) el("briefSection").scrollIntoView({ block: "start" });
+}
+function show(target) {
+  step = target;
+  drafted = false;
+  dirty = false;
+  ready = false;
+  model = null;
+  frame.onload = null;
+  frame.hidden = true;
+  frame.removeAttribute("src");
+  for (const id of ["decision", "advanced", "drawing", "viewActions", "scope"])
+    el(id).replaceChildren();
+  message("");
+  summary();
+  const quick = step === "quote",
+    review = step === "review";
+  for (const [id, key] of [
+    ["toQuote", "quote"],
+    ["toDesign", "design"],
+    ["toReview", "review"],
+  ]) {
+    const b = el(id);
+    if (key === step) b.setAttribute("aria-current", "step");
+    else b.removeAttribute("aria-current");
+  }
+  el("toReview").disabled = !x.design || step === "design";
+  el("toReview").title = el("toReview").disabled
+    ? "Save the design to continue"
+    : "Review saved design";
+  el("workTitle").textContent = quick
+    ? "Quick Quote"
+    : review
+      ? "Review quotation"
+      : "Design";
+  el("workState").textContent = x.brief.verified
+    ? "Site measurements verified"
+    : "Provisional measurements";
+  el("footnote").textContent = quick
+    ? "Based on the saved brief"
+    : review
+      ? "Draft only · No email sent"
+      : "Save to use this design in the quotation";
+  back.textContent = quick
+    ? "Edit brief"
+    : review
+      ? "← Design"
+      : "← Quick Quote";
+  next.textContent = quick
+    ? "Continue to design →"
+    : review
+      ? "Prepare draft"
+      : "Save & review quote →";
+  next.disabled = false;
+  if (quick) estimatePage();
+  else if (review) reviewPage();
+  else designPage();
+  el("workspace").scrollTop = 0;
+}
+function open(target) {
+  if (briefEdited) {
+    notice("Save your brief changes before continuing.");
+    el("briefSection").scrollIntoView();
+    return;
+  }
+  if (!x?.brief) return;
+  desk = x.brief.product === "FS02";
+  closed = false;
+  notice("");
+  if (!dialog.open) dialog.showModal();
+  try {
+    show(target);
+  } catch (e) {
+    message(e.message);
+    next.disabled = true;
+  }
+}
+window.editor = open;
+el("quick").onclick = () => open("quote");
+el("design").onclick = () => open("design");
+el("draft").onclick = () => open("review");
+el("close").onclick = () => leave();
+el("toBrief").onclick = () => leave(true);
+dialog.oncancel = (e) => {
+  e.preventDefault();
+  leave();
+};
+dialog.onclose = () => {
+  frame.onload = null;
+  frame.removeAttribute("src");
+  dirty = false;
+  ready = false;
+};
+window.addEventListener("beforeunload", (e) => {
+  if (dialog.open && isDirty()) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+const go = (s) => {
+  if (s !== step && discard()) show(s);
+};
+el("toQuote").onclick = () => go("quote");
+el("toDesign").onclick = () => go("design");
+el("toReview").onclick = () => go("review");
+back.onclick = () =>
+  step === "quote" ? leave(true) : go(step === "review" ? "design" : "quote");
+next.onclick = async () => {
+  if (busy) return;
+  if (drafted) {
+    leave();
+    el("formal").scrollIntoView();
+    return;
+  }
+  if (step === "quote") {
+    show("design");
+    return;
+  }
+  busy = true;
+  next.disabled = true;
+  message("");
+  const old = next.textContent;
+  next.textContent = step === "design" ? "Saving…" : "Preparing…";
+  el("workspace").inert = true;
+  try {
+    if (step === "design") {
+      const data = desk ? model : frame.contentWindow.studioSave();
+      if (!data) throw Error("Resolve the layout warning before saving.");
+      await change("design", { model: data });
+      show("review");
+      message(
+        "Design saved to " + x.id + ". Review the price before drafting.",
+      );
+    } else {
+      const result = await change("draft", {});
+      show("review");
+      message(
+        result.warning ||
+          result.ref + " is ready. Open the PDF below. Nothing sent.",
+      );
+      next.textContent = "Back to project";
+      drafted = true;
+    }
+  } catch (e) {
+    message(e.message);
+    next.textContent = old;
+  } finally {
+    busy = false;
+    next.disabled = false;
+    el("workspace").inert = false;
+  }
+};
+run(load);

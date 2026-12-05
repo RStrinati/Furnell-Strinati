@@ -1,6 +1,10 @@
 const $ = (id) => document.getElementById(id),
   form = $("brief"),
   notice = (t) => ($("notice").textContent = t);
+let briefEdited = false;
+form.addEventListener("input", () => {
+  briefEdited = true;
+});
 let jobs = [],
   x,
   active,
@@ -48,7 +52,7 @@ async function run(fn) {
     if ($("notice").textContent === "Working…") notice("");
   } catch (e) {
     notice(e.message);
-    if ($("editor").open) alert(e.message);
+    if ($("editor").open) $("feedback").textContent = e.message;
   }
 }
 async function api(path, data) {
@@ -164,6 +168,7 @@ async function openProject(id) {
     $("events").append(row);
   }
   form.reset();
+  briefEdited = false;
   for (const [k, v] of Object.entries(x.brief || {})) {
     const el = form.elements.namedItem(k);
     if (el) el[el.type === "checkbox" ? "checked" : "value"] = v;
@@ -262,7 +267,18 @@ form.onsubmit = (e) => {
               : el.value;
     if (
       x.design &&
-      Object.keys(brief).some((k) => brief[k] !== x.brief[k]) &&
+      [
+        "product",
+        "width",
+        "height",
+        "depth",
+        "drawers",
+        "shelves",
+        "trays",
+        "desktop",
+        "led",
+        "material",
+      ].some((k) => brief[k] !== x.brief[k]) &&
       !confirm(
         "Replace the working design with the revised brief? Frozen quotes will remain.",
       )
@@ -270,44 +286,6 @@ form.onsubmit = (e) => {
       return;
     await change("brief", { brief, reset: true });
     notice("Brief saved");
+    if (e.submitter?.id === "estimateNext") editor("quote");
   });
 };
-function editor(quick) {
-  const frame = $("frame");
-  $("save").hidden = quick;
-  $("save").disabled = true;
-  $("caption").textContent = x.id + " · " + $("summary").textContent;
-  frame.onload = () => {
-    try {
-      frame.contentWindow.studioLoad(x);
-      $("save").disabled = false;
-    } catch (e) {
-      alert("Cannot open project. " + e.message);
-    }
-  };
-  frame.src = quick
-    ? "/quote.html"
-    : x.brief.product === "FS02"
-      ? "/foldaway.html"
-      : "/cabinet.html";
-  $("editor").showModal();
-}
-$("quick").onclick = () => editor(true);
-$("design").onclick = () => editor(false);
-$("close").onclick = () => $("editor").close();
-$("editor").onclose = () => {
-  $("frame").onload = null;
-  $("frame").src = "about:blank";
-};
-$("save").onclick = () =>
-  run(async () => {
-    await change("design", { model: $("frame").contentWindow.studioSave() });
-    $("editor").close();
-    notice("Design saved");
-  });
-$("draft").onclick = () =>
-  run(async () => {
-    const result = await change("draft", {});
-    notice(result.warning || "Draft registered. Nothing sent.");
-  });
-run(load);

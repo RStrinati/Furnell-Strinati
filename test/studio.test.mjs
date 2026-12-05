@@ -368,7 +368,7 @@ test("OAuth uses one-time founder-bound state, PKCE, encrypted refresh and token
   );
 });
 test("private engine builds parse and avoid local persistence", () => {
-  for (const name of ["cabinet", "quote", "foldaway"]) {
+  for (const name of ["cabinet"]) {
     const html = readFileSync("dist/" + name + ".html", "utf8");
     assert.doesNotMatch(html, /localStorage|sessionStorage/);
     assert.match(html, /window.studioLoad/);
@@ -383,4 +383,39 @@ test("legacy Studio entry points lead to Access without forwarding query data", 
     assert.doesNotMatch(html, /<script|localStorage|<form/i);
   }
   assert.match(readFileSync("index.html", "utf8"), /forms\.gle/);
+});
+
+test("Studio carries the same panel schedule into both preview positions and RFQ exports", async () => {
+  await import("../dist/geometry.js");
+  const { build, cutCSV, price, cost, fsParse } =
+    await import("../dist/calculator.js");
+  const p = initial(brief),
+    layout = build(p),
+    g = FSGeometry.model(p, layout.parts);
+  assert.equal(g.components.length, 43);
+  assert.deepEqual(
+    g.components.map((c) => c.id).sort(),
+    layout.parts.map((c) => c.id).sort(),
+  );
+  assert.notEqual(FSGeometry.svg(g, false), FSGeometry.svg(g, true));
+  assert.equal(cutCSV(layout, id).trim().split("\n").length, 44);
+  assert.match(FSGeometry.dxf(g), /DO NOT CUT/);
+  const alt = { ...p, left: 450, centre: 1150 };
+  assert.equal(FSGeometry.model(alt, build(alt).parts).parameters.centre, 1150);
+  const q = estimate(brief, rates);
+  assert.ok(price({ ...q.p, extra: 100 }, rates).target > q.target);
+  assert.equal(q.target, 5170);
+  for (const file of [
+    "home.html",
+    "flow.js",
+    "app.js",
+    "geometry.js",
+    "calculator.js",
+  ]) {
+    const source = readFileSync("dist/" + file, "utf8");
+    assert.doesNotMatch(
+      source,
+      /localStorage|sessionStorage|Paste one Operations|Open study JSON/,
+    );
+  }
 });

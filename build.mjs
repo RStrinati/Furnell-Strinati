@@ -27,7 +27,13 @@ write(
     ) +
     "\nexport {build,cost,fsParse}",
 );
-for (const name of ["index", "foldaway", "quote"]) {
+write(
+  "dist/calculator.js",
+  read("dist/engines.mjs", "utf8") +
+    "\nexport {cutCSV}\nexport " +
+    extract(fold, "function draft(", "el('csv').onclick"),
+);
+for (const name of ["index"]) {
   let html = page(name).replaceAll(
     "localStorage",
     "({getItem:()=>null,setItem:()=>{},removeItem:()=>{}})",
@@ -46,5 +52,12 @@ for (const name of ["index", "foldaway", "quote"]) {
     ),
   );
 }
-for (const file of ["home.html", "app.js", "style.css"])
+for (const file of [
+  "home.html",
+  "app.js",
+  "style.css",
+  "flow.css",
+  "flow.js",
+  "geometry.js",
+])
   write("dist/" + file, read("private/" + file));

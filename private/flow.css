@@ -1,0 +1,383 @@
+[hidden] {
+  display: none !important;
+}
+body:has(#editor[open]) {
+  overflow: hidden;
+}
+#editor {
+  background: #f7f5ef;
+  color: #20372f;
+  font: 15px/1.5 system-ui;
+  overflow: hidden;
+  --rule: #d5d6ca;
+  --rust: #884827;
+}
+#editor button,
+.secondary {
+  font-weight: 550;
+  font-size: 14px;
+  border-radius: 5px;
+  padding: 11px 17px;
+  line-height: 1.3;
+  margin: 0;
+}
+#editor button:focus-visible,
+#editor input:focus-visible {
+  outline: 3px solid #be8257;
+  outline-offset: 2px;
+}
+#editor .quiet,
+.secondary,
+#viewActions button,
+#advanced button {
+  background: none;
+  border: 1px solid #a1aa9c;
+  color: #214337;
+}
+.secondary {
+  margin-left: 8px;
+}
+#editor .quiet:hover,
+.secondary:hover,
+#advanced button:hover,
+#viewActions button:hover {
+  background: #e4e7dc;
+}
+.projectbar,
+.steps,
+.flowfoot,
+.workhead,
+#viewActions,
+.dimension,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.projectbar,
+.steps,
+.flowfoot {
+  padding: 10px clamp(16px, 4vw, 85px);
+}
+.projectbar {
+  background: #20372f;
+  color: #faf8f1;
+}
+#editor .projectbar button {
+  color: white;
+  border-color: #729184;
+  background: transparent;
+}
+#jobTitle {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#jobStatus {
+  margin-left: auto;
+  color: #e5dfcf;
+  font-size: 13px;
+}
+.steps {
+  padding-block: 0;
+  background: #fffefa;
+  gap: clamp(8px, 3vw, 52px);
+  border-bottom: 1px solid var(--rule);
+}
+#editor .steps button {
+  padding: 15px 0;
+  color: #647368;
+  background: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+}
+#editor .steps button[aria-current="step"] {
+  border-color: var(--rust);
+  color: var(--rust);
+}
+#workspace {
+  overflow: auto;
+  flex: 1;
+  padding: clamp(16px, 2.6vw, 44px) max(4vw, calc((100vw - 1350px) / 2));
+  scrollbar-gutter: stable;
+}
+.workhead,
+.flowfoot,
+.line,
+.dimension {
+  justify-content: space-between;
+}
+.workhead {
+  margin-bottom: 22px;
+}
+#editor h1 {
+  font-size: clamp(30px, 3vw, 48px);
+  margin: 4px 0;
+  line-height: 1.1;
+}
+#editor h2 {
+  font-size: 25px;
+  margin: 0 0 14px;
+}
+#editor small {
+  letter-spacing: 0.1em;
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  margin: 0;
+  color: #56665a;
+}
+#editor p {
+  font-size: 14px;
+  margin: 10px 0 16px;
+  overflow-wrap: anywhere;
+}
+#workState {
+  font-size: 13px;
+  color: var(--rust);
+  max-width: 38%;
+  text-align: right;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(335px, 1fr);
+  gap: clamp(22px, 4vw, 64px);
+  align-items: start;
+}
+#canvas {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+}
+#drawing {
+  background: #ebe8df;
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  padding: 20px;
+  border-radius: 6px 6px 0 0;
+}
+#drawing svg {
+  display: block;
+  width: 100%;
+  height: clamp(195px, 35vh, 430px);
+}
+#viewActions {
+  justify-content: center;
+  gap: 4px;
+  padding: 0 10px 15px;
+  background: #ebe8df;
+}
+#viewActions:empty {
+  display: none;
+}
+#editor #viewActions button {
+  padding: 7px 15px;
+  font-size: 13px;
+}
+#editor #viewActions [aria-pressed="true"] {
+  background: #254638;
+  color: white;
+  border-color: #254638;
+}
+.dimension {
+  padding: 14px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 0 0 6px 6px;
+  gap: 8px;
+  background: #fffefa;
+}
+.dimension b {
+  font-size: 17px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#scope {
+  padding-top: 16px;
+  overflow-wrap: anywhere;
+}
+#scope p {
+  margin: 3px 0 8px;
+}
+#decision {
+  min-width: 0;
+}
+#decision .amount {
+  font: normal clamp(30px, 3.5vw, 50px)/1.15 Georgia;
+  letter-spacing: -1px;
+  margin: 5px 0 8px;
+  font-variant-numeric: lining-nums;
+}
+#decision .range {
+  font-size: 18px;
+  font-weight: 500;
+}
+#decision .flag,
+#editor .problem,
+#feedback:not(:empty) {
+  background: #f4e5d4;
+  color: #783f23;
+  padding: 11px 15px;
+  font-size: 14px;
+  border-left: 3px solid #a3613e;
+}
+#feedback:not(:empty) {
+  padding-inline: 4vw;
+}
+.line {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.line b {
+  font-weight: 600;
+  text-align: right;
+}
+#editor details {
+  border-top: 1px solid var(--rule);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+#editor summary {
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+#editor .inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+}
+#editor .inputs label {
+  margin: 3px 0;
+  font-size: 13px;
+}
+#editor .inputs input {
+  padding: 8px;
+  margin: 4px 0 0;
+}
+#editor .inputs input[readonly] {
+  background: #e9ebe4;
+}
+#advanced {
+  margin: 24px 0 8px;
+}
+#advanced button {
+  margin: 4px 8px 4px 0;
+}
+#advanced table {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  border-collapse: collapse;
+}
+#advanced td,
+#advanced th {
+  padding: 6px;
+  border-bottom: 1px solid var(--rule);
+}
+#editor iframe {
+  height: 75vh;
+  margin-top: 14px;
+  background: white;
+}
+.flowfoot {
+  background: #fffefa;
+  border-top: 1px solid var(--rule);
+  padding-block: 14px;
+}
+#footnote {
+  font-size: 13px;
+  color: #546459;
+}
+#editor .links {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+#editor .links a {
+  font-size: 14px;
+}
+@media (max-width: 810px) {
+  .columns {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  #canvas {
+    position: static;
+  }
+  #jobStatus,
+  #footnote {
+    display: none;
+  }
+  .steps {
+    justify-content: space-between;
+    gap: 5px;
+  }
+  #editor .steps button {
+    font-size: 12px;
+    padding: 12px 0;
+  }
+  .projectbar,
+  .flowfoot {
+    gap: 8px;
+  }
+  #editor button {
+    padding: 10px 11px;
+    font-size: 13px;
+  }
+  .workhead {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 14px;
+  }
+  #workState {
+    max-width: 100%;
+    text-align: left;
+  }
+  .dimension {
+    padding: 10px;
+  }
+  .dimension b {
+    font-size: 15px;
+  }
+  #drawing svg {
+    height: clamp(155px, 24vh, 280px);
+  }
+  #drawing {
+    padding: 12px;
+  }
+  #editor small {
+    font-size: 10px;
+  }
+  #editor .amount {
+    font-size: 32px;
+  }
+  .flowfoot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+@media print {
+  body:has(#editor[open]) > :not(#editor),
+  .flowfoot,
+  .steps,
+  .projectbar,
+  #viewActions,
+  #advanced button {
+    display: none !important;
+  }
+  #editor[open],
+  #workspace {
+    position: static;
+    overflow: visible;
+    display: block;
+    height: auto;
+  }
+  #canvas {
+    position: static;
+  }
+}

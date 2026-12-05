@@ -51,7 +51,7 @@
         <button id="book">Book consultation</button> <span id="free"></span>
         <p>Private calendar entry. No invitations or notifications.</p>
       </section>
-      <section>
+      <section id="briefSection">
         <h2>02 &nbsp; Design brief</h2>
         <form id="brief" autocomplete="off">
           <div class="grid" id="fields">
@@ -74,7 +74,10 @@
           <label
             ><input type="checkbox" name="verified" /> Site dimensions
             verified</label
-          ><button>Save brief</button>
+          ><button id="saveBrief">Save brief</button
+          ><button class="secondary" id="estimateNext" type="submit">
+            Save &amp; review estimate →
+          </button>
         </form>
       </section>
       <section id="tools">
@@ -85,12 +88,12 @@
         <h2>04 &nbsp; Design</h2>
         <p id="summary"></p>
         <button id="design">Open design</button>
-        <h2>05 &nbsp; Formal quotation</h2>
+        <h2 id="formal">05 &nbsp; Formal quotation</h2>
         <p>
           Save a design to prepare a draft. Approval records issue internally.
           Nothing is emailed.
         </p>
-        <button id="draft">Prepare draft revision</button>
+        <button id="draft">Review quotation →</button>
         <div id="revisions"></div>
       </section>
     </article>
@@ -99,12 +102,45 @@
       Select a project to view its consultation, design and quotations.
     </div>
   </main>
-  <dialog id="editor">
-    <nav>
-      <button id="close">Back to project</button> <span id="caption"></span>
-      <button id="save">Save design</button>
-    </nav>
-    <iframe title="Studio design tools" id="frame"></iframe>
+  <link rel="stylesheet" href="/flow.css" />
+  <dialog id="editor" aria-labelledby="jobTitle">
+    <div class="projectbar">
+      <button id="close" class="quiet">← Project</button
+      ><strong id="jobTitle"></strong><span id="jobStatus"></span>
+    </div>
+    <div class="steps" aria-label="Project steps">
+      <button id="toBrief">02 &nbsp; Brief</button
+      ><button id="toQuote">03 &nbsp; Quick Quote</button
+      ><button id="toDesign">04 &nbsp; Design</button
+      ><button id="toReview">05 &nbsp; Quotation</button>
+    </div>
+    <div id="feedback" role="alert"></div>
+    <div id="workspace">
+      <div class="workhead">
+        <div>
+          <small id="productTitle"></small>
+          <h1 id="workTitle"></h1>
+        </div>
+        <span id="workState"></span>
+      </div>
+      <div class="columns">
+        <div id="canvas">
+          <div id="drawing"></div>
+          <div id="viewActions"></div>
+          <div class="dimension" id="dimension"></div>
+          <div id="scope"></div>
+        </div>
+        <div id="decision"></div>
+      </div>
+      <div id="advanced"></div>
+      <iframe title="Cabinet Drafter" id="frame" hidden></iframe>
+    </div>
+    <div class="flowfoot">
+      <button id="prev" class="quiet"></button><span id="footnote"></span
+      ><button id="next"></button>
+    </div>
   </dialog>
+  <script src="/geometry.js"></script>
   <script src="/app.js"></script>
+  <script type="module" src="/flow.js"></script>
 </html>
