@@ -69,7 +69,7 @@ export default {
       );
     if (p.startsWith("/api/") || p.startsWith("/auth/")) {
       const read =
-        /^\/(auth\/google(\/callback)?|api\/(jobs|project\/K-\d+|(pdf|estimate|cnc|parts|guide)\/K-\d+\/K-\d+-R\d+|invoice\/K-\d+\/K-\d+-I\d+))$/.test(
+        /^\/(auth\/google(\/callback)?|api\/(jobs|project\/K-\d+|(pdf|estimate|cnc|parts|guide)\/K-\d+\/K-\d+-R\d+|invoice\/K-\d+\/K-\d+-I\d+|variation\/K-\d+\/K-\d+-V\d+))$/.test(
           p,
         );
       if (

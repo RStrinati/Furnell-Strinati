@@ -347,16 +347,17 @@ function delivery() {
   }
   if (!f.invoices.length)
     $("invoices").textContent = "The deposit invoice is created when the client accepts.";
+  variations(f, id);
   const ref = f.accepted?.ref || x.history.at(-1)?.ref;
   $("pack").replaceChildren();
-  const packed = ["FS02", "CUSTOM"].includes(x.brief.product);
+  const packed = ["FS02", "CUSTOM"].includes(x.brief.product),
+    cnc = x.brief.product !== "CUSTOM" || x.design?.rows?.length > 0;
   if (packed && ref) {
     $("pack").append(
       link("Assembly & install guide", "/api/guide/" + id + "/" + ref),
-      " · ",
-      link("CNC nest · DXF", "/api/cnc/" + id + "/" + ref),
-      " · ",
-      link("Part schedule · CSV", "/api/parts/" + id + "/" + ref),
+      ...(cnc
+        ? [" · ", link("CNC nest · DXF", "/api/cnc/" + id + "/" + ref), " · ", link("Part schedule · CSV", "/api/parts/" + id + "/" + ref)]
+        : [" · No CNC parts in this estimate"]),
     );
     const s = document.createElement("small");
     s.textContent = f.released
@@ -368,6 +369,116 @@ function delivery() {
       packed
         ? "Prepare a draft quotation to generate the workshop pack."
         : "Workshop pack is set up for F/S 02 and imported designs.";
+}
+// Price-list codes and names from the project's Prices CSV (quoted cells).
+function priceList() {
+  return String(x.csv || "")
+    .split("\n")
+    .slice(1)
+    .map((l) => /^"([^"]*)","([^"]*)","([^"]*)"/.exec(l))
+    .filter((m) => m && m[1] && m[1] !== "OVERHEAD")
+    .map((m) => ({ code: m[1], name: m[2], unit: m[3] }));
+}
+// Variations after acceptance: list, approve or withdraw, and add a new one.
+function variations(f, id) {
+  const box = $("variations"),
+    el = (tag, text, cls) => {
+      const n = document.createElement(tag);
+      if (text != null) n.textContent = text;
+      if (cls) n.className = cls;
+      return n;
+    },
+    aud = (v) => "AUD " + v.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  box.replaceChildren();
+  if (!f.accepted) {
+    box.textContent = "Changes after the client accepts are added here as variations.";
+    return;
+  }
+  for (const v of f.variations) {
+    const r = el("div");
+    r.append(
+      link(
+        v.no + " · " + v.title + " · " + aud(v.amount + v.gst) + " · " +
+          (v.approved ? "Approved " + v.approved.at.slice(0, 10) + (v.approved.note ? " · " + v.approved.note : "") : v.withdrawn ? "Withdrawn" : "Awaiting client approval"),
+        "/api/variation/" + id + "/" + v.no,
+      ),
+    );
+    if (!v.approved && !v.withdrawn && !f.steps.find((s) => s.key === "complete")?.done) {
+      const note = el("input");
+      note.placeholder = "How the client agreed (e.g. signed PDF, email 5 Dec)";
+      note.maxLength = 300;
+      r.append(
+        " ",
+        note,
+        button("Record approval", async () => {
+          if (!note.value.trim()) throw Error("Note how the client agreed to " + v.no + ".");
+          if (confirm("Record " + v.no + " (" + aud(v.amount + v.gst) + ") as approved by the client?"))
+            await change("approve/" + id + "/" + v.no, { confirm: v.no, note: note.value }, true);
+        }),
+        button("Withdraw", async () => {
+          if (confirm("Withdraw " + v.no + "?")) await change("withdraw/" + id + "/" + v.no, { confirm: v.no, note: note.value }, true);
+        }),
+      );
+    }
+    box.append(r);
+  }
+  if (f.steps.find((s) => s.key === "complete")?.done) return;
+  // New variation: a description and lines (price-list items or allowances; negative for a credit).
+  const items = priceList(),
+    form = el("details"),
+    title = el("input"),
+    lines = el("div"),
+    rows = [];
+  form.append(el("summary", "Add a variation"));
+  title.placeholder = "What changes, e.g. Add two shelves to the left bay";
+  title.maxLength = 120;
+  function addRow(type) {
+    const row = el("div", null, "vline"),
+      kind = type,
+      pick = el("select"),
+      name = el("input"),
+      qty = el("input");
+    qty.type = "number";
+    qty.step = "any";
+    if (kind === "item") {
+      for (const i of items) pick.add(new Option(i.code + (i.name && i.name !== i.code ? " · " + i.name : "") + " (" + i.unit + ")", i.code));
+      qty.value = 1;
+      qty.setAttribute("aria-label", "Quantity (negative to remove)");
+      row.append(pick, qty);
+    } else {
+      name.placeholder = "Allowance, e.g. Electrician";
+      name.maxLength = 80;
+      qty.value = 0;
+      qty.setAttribute("aria-label", "Cost AUD (negative for a credit)");
+      row.append(name, qty);
+    }
+    const entry = () =>
+      kind === "item"
+        ? { type: "item", code: pick.value, qty: qty.valueAsNumber }
+        : { type: "allowance", name: name.value.trim(), cost: qty.valueAsNumber, markup: 0 };
+    rows.push(entry);
+    row.append(
+      button("Remove", () => {
+        rows.splice(rows.indexOf(entry), 1);
+        row.remove();
+      }),
+    );
+    lines.append(row);
+  }
+  form.append(
+    title,
+    el("small", "Lines are priced with the accepted quotation's contingency and margin. Use a negative quantity or cost for a credit."),
+    lines,
+    button("Add item", () => addRow("item")),
+    button("Add allowance", () => addRow("allowance")),
+    button("Save variation", async () => {
+      if (!title.value.trim()) throw Error("Describe the variation.");
+      if (!rows.length) throw Error("Add at least one line.");
+      await change("vary", { title: title.value, lines: rows.map((r) => r()) });
+      notice("Variation saved. Open its PDF for the client to sign. Nothing has been sent.");
+    }),
+  );
+  box.append(form);
 }
 $("check").onclick = () =>
   run(async () => {

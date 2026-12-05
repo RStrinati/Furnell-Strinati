@@ -8,8 +8,9 @@ import {
   estimateFrom,
   defaults,
   importBuild,
-  importCost,
   bays,
+  fromImport,
+  estimateCost,
 } from "../dist/engines.mjs";
 import { SPECS, briefProblems } from "../dist/rules.js";
 // One FS02 product specification, shared with the call sheet (rules.js).
@@ -94,11 +95,32 @@ export function study(b, p0, stock) {
 // the current price list, the same way study() re-prices an F/S 02 design.
 const range = (k) => fields.find((f) => f[0] === k).slice(3, 5);
 const inRange = (v, [min, max]) => Number.isFinite(v) && v >= min && v <= max;
-export function importStudy(b, d, stock) {
-  check(d && typeof d === "object" && d.kind === "import", "Import a cut list first");
-  const rows = d.rows,
+// Estimate lines (custom jobs and variations): price-list items or allowances.
+export function cleanLines(lines, { negative = false } = {}) {
+  check(Array.isArray(lines) && lines.length <= 60, "Up to 60 lines per section");
+  const lo = negative ? -1e6 : 0;
+  return lines.map((l) => {
+    check(l && typeof l === "object", "Check the lines");
+    const optional = l.optional === true;
+    if (l.type === "allowance") {
+      check(typeof l.name === "string" && l.name.trim() && l.name.length <= 80, "Name each allowance (up to 80 characters)");
+      check(inRange(l.cost, [lo, 1e6]) && inRange(l.markup ?? 0, [0, 200]), "Check the cost and markup of " + l.name);
+      return { type: "allowance", name: l.name.trim(), cost: l.cost, markup: l.markup ?? 0, ...(optional ? { optional } : {}) };
+    }
+    check(l.type === "item" && /^[A-Z][A-Z0-9_-]{0,30}$/.test(l.code ?? ""), "Choose a price-list item");
+    check(inRange(l.qty, [negative ? -10000 : 0, 10000]), "Check the quantity for " + l.code);
+    return { type: "item", code: l.code, qty: l.qty, ...(optional ? { optional } : {}) };
+  });
+}
+// Custom job (product CUSTOM): an estimate of sections and lines, with an
+// optional imported cut list and DXF. Designs saved as a plain import are
+// converted to sections first, at the same price. Always re-priced here.
+export function importStudy(b, d0, stock) {
+  check(d0 && typeof d0 === "object" && ["import", "estimate"].includes(d0.kind), "Build the estimate first");
+  const d = fromImport(d0),
+    rows = d.rows ?? [],
     c = d.p;
-  check(Array.isArray(rows) && rows.length >= 1 && rows.length <= 300, "Import a cut list of 1–300 rows");
+  check(Array.isArray(rows) && rows.length <= 300, "Import a cut list of up to 300 rows");
   for (const r of rows)
     check(
       r &&
@@ -109,7 +131,7 @@ export function importStudy(b, d, stock) {
         Number.isInteger(r.qty),
       "Check the imported parts",
     );
-  check(typeof d.source === "string" && d.source.length <= 200, "Check the cut list name");
+  check(typeof (d.source ?? "") === "string" && (d.source ?? "").length <= 200, "Check the cut list name");
   check(
     d.dxf == null ||
       (/^[0-9a-f]{64}$/.test(d.dxf.hash) &&
@@ -119,40 +141,53 @@ export function importStudy(b, d, stock) {
     "Check the DXF",
   );
   check(c && typeof c === "object", "Invalid design");
-  for (const k of ["sheetL", "sheetW", "kerf", "trim", "design", "shop", "install", "risk", "margin"])
+  for (const k of ["sheetL", "sheetW", "kerf", "trim", "risk", "margin"])
     check(inRange(c[k], range(k)), "Check " + fields.find((f) => f[0] === k)[1]);
-  check(inRange(c.extra, [0, 1e6]), "Check the extra allowance");
-  const items = c.items ?? [];
-  check(
-    Array.isArray(items) &&
-      items.length <= 30 &&
-      items.every((i) => /^[A-Z][A-Z0-9_-]{0,30}$/.test(i?.code) && inRange(i.qty, [0, 10000])),
-    "Check the price-list items",
-  );
-  const p = {
-    ...Object.fromEntries(
-      ["sheetL", "sheetW", "kerf", "trim", "design", "shop", "install", "risk", "margin", "extra"].map((k) => [k, c[k]]),
-    ),
-    items: items.map((i) => ({ code: i.code, qty: i.qty })),
-  };
+  const p = Object.fromEntries(["sheetL", "sheetW", "kerf", "trim", "risk", "margin"].map((k) => [k, c[k]]));
+  check(Array.isArray(d.sections) && d.sections.length <= 20, "Up to 20 sections");
+  const sections = d.sections.map((s) => {
+    check(s && typeof s.name === "string" && s.name.trim() && s.name.length <= 80, "Name each section (up to 80 characters)");
+    return { name: s.name.trim(), lines: cleanLines(s.lines) };
+  });
+  check(new Set(sections.map((s) => s.name)).size === sections.length, "Give each section a different name");
+  check(!d.dxf || rows.length, "Import the cut list that goes with the DXF");
   const clean = rows.map((r) => ({ name: r.name, qty: r.qty, a: r.a, d: r.d, t: r.t, material: r.material || "" }));
-  let m, a;
+  let m = null, a;
   try {
-    m = importBuild({ ...p, rows: clean });
-    a = importCost(p, m, fsParse(csv(stock)));
+    if (clean.length) m = importBuild({ ...p, rows: clean });
+    a = estimateCost({ p, sections }, m, fsParse(csv(stock)));
   } catch (e) {
     check(false, e.message);
   }
+  check(a.items.some((i) => i.section), "Add at least one line or a cut list");
   return {
-    kind: "import",
-    source: d.source,
+    kind: "estimate",
+    source: d.source ?? "",
     rows: clean,
     dxf: d.dxf ? { hash: d.dxf.hash, name: d.dxf.name, size: d.dxf.size } : null,
     p,
-    panels: m.parts.length,
-    sheets: m.sheets.map((s) => s.t),
+    sections,
+    panels: m ? m.parts.length : 0,
+    sheets: m ? m.sheets.map((s) => s.t) : [],
     cost: a,
   };
+}
+// Price variation lines with the accepted quotation's contingency and margin
+// and the current price list. Credits (negative lines) are allowed.
+export function variationCost(lines, p, stock) {
+  const clean = cleanLines(lines, { negative: true });
+  check(clean.length, "Add at least one line");
+  let a;
+  try {
+    a = estimateCost({ p: { risk: p.risk, margin: p.margin }, sections: [{ name: "Variation", lines: clean.map(({ optional, ...l }) => l) }] }, null, fsParse(csv(stock)));
+  } catch (e) {
+    check(false, e.message);
+  }
+  // No second overhead on a variation.
+  const items = a.items.filter((i) => i.section),
+    k = (1 + p.risk / 100) / (1 - p.margin / 100),
+    amount = Math.round(items.reduce((s, i) => s + i.amount, 0) * k * 100) / 100;
+  return { lines: clean, items, amount, sample: a.sample };
 }
 export function estimate(b, rates, stock, design) {
   check(
@@ -161,7 +196,7 @@ export function estimate(b, rates, stock, design) {
   );
   if (b.product === "CUSTOM") {
     // No standard layout to price: the imported cut list is the estimate.
-    if (design?.kind === "import")
+    if (design?.kind === "import" || design?.kind === "estimate")
       return { ...estimateFrom(importStudy(b, design, stock).cost, rates.gst || 0), p: null };
     return {
       cost: 0,
@@ -171,7 +206,7 @@ export function estimate(b, rates, stock, design) {
       supply: 0,
       sample: true,
       pending: true,
-      range: "Import a cut list in Design to price this job",
+      range: "Build the estimate in Design to price this job",
       tax: rates.gst ? "including GST" : "no GST added",
       p: null,
     };

@@ -10,14 +10,26 @@ The public GitHub Pages site stays at the repository root. Legacy studio pages r
 6. The current hourly reconciliation remains the sole registration writer. After a controlled handover, pause it, confirm no run is active and only then change REGISTER_FORMS to on and redeploy. Keep GST_REGISTERED false until registration is confirmed. The media unit uses the provisional Quick Quote basis and cannot be issued until detailed costing is verified.
 7. For rollback restore the previous Worker version, keep a single registration writer and retain existing project records. Workflow records in 'Studio Projects' column F are ignored by older versions. Check that no project shows "Google Sheets copy is behind" before rolling back: older versions read the sheets, so they see only what the mirror has written.
 
-## Custom jobs (imported design)
+## Custom jobs (estimate)
 
-For one-off pieces designed in SketchUp (with OpenCutList), Fusion or similar. Choose **Custom · imported design** as the product in the brief, then in Design:
+For one-off design and install work. Choose **Custom** as the product in the brief, then build the estimate in Design:
 
-- **Cut list CSV** (required): one heading row, then one row per part, in millimetres. Studio finds the columns by name (Name, Count/Qty, Length, Width, Thickness, Material) and shows which it used. Commas, semicolons or tabs; "mm" suffixes and decimal commas are fine; inches, cm or m are refused. Length is taken as the grain direction. OpenCutList: prefer the final Length over Cutting length, so the CNC cuts finished sizes.
+- **Sections**, such as a room or a piece. Each line is either a **price-list item** (any Prices row: sheets, timber, hardware, `DESIGN`/`SHOP`/`INSTALL` hours, `DELIVERY`, `FINISH`...) with a quantity, or an **allowance** (a trade, hire, parking, anything not in Prices) with a cost and markup %. A new estimate starts with design, workshop, finish, delivery and install lines from Studio Rates.
+- **Optional lines** are priced with contingency and margin but left out of the total. The quotation lists them as options; to include one, untick Optional and prepare a new revision.
+- One overhead per job. Contingency and margin apply to the whole estimate. The quotation shows each section's price (overhead shared in proportion to cost) and the options.
+- **CNC parts** are optional: a cut list (and DXF) adds a CNC panels section with the sheets and cutting. Without a cut list the job has no CNC file or parts CSV; the install guide lists the scope by section.
+- Custom designs saved before estimates are converted when next opened or saved: labour hours, delivery, finish, items and the extra allowance become lines, at the same price.
+
+### Variations
+
+After acceptance the brief, design and quotation stay locked. Changes go in section 06 as **variations**: a description and lines (items or allowances; a negative quantity or cost is a credit), priced with the accepted quotation's contingency and margin and the current price list, with no second overhead. Each has a PDF for the client to sign (`/api/variation/K-xxxx/K-xxxx-Vn`). Record the approval with a note of how the client agreed, or withdraw it. Approved variations are added to the balance invoice; once the balance has been issued, an approved variation gets its own invoice (a credit if negative). Installed and Complete are blocked while a variation awaits a decision.
+
+### Cut list and DXF
+
+- **Cut list CSV**: one heading row, then one row per part, in millimetres. Studio finds the columns by name (Name, Count/Qty, Length, Width, Thickness, Material) and shows which it used. Commas, semicolons or tabs; "mm" suffixes and decimal commas are fine; inches, cm or m are refused. Length is taken as the grain direction. OpenCutList: prefer the final Length over Cutting length, so the CNC cuts finished sizes.
 - **DXF** (optional, ASCII, up to 1.9 MB): stored once in Studio by its SHA-256, so a frozen quotation always points at the exact file it was priced with. Before release, the CNC download adds a visible "RFQ ONLY - DO NOT CUT" note; after release it is the file exactly as uploaded. Without a DXF the CNC file is Studio's nested sheet layout of the cut list.
-- **Pricing**: Studio nests the parts on the sheet size given and prices sheets by thickness from `PLY<t>` rows (PLY18, PLY12, PLY06; a 25 mm part needs a PLY25 row), plus CUT, DELIVERY, FINISH, chosen price-list items (runners, hinges...), labour hours, overhead, contingency and margin. Quick Quote for a custom job is this price.
-- The quotation, acceptance, invoices, release and workshop pack (CNC file, parts CSV, assembly and install guide built from the cut list) work as for F/S 02.
+- **Pricing**: Studio nests the parts on the sheet size given and prices sheets by thickness from `PLY<t>` rows (PLY18, PLY12, PLY06; a 25 mm part needs a PLY25 row) plus one CUT. Quick Quote for a custom job is the whole estimate.
+- The quotation, acceptance, invoices, release and workshop pack (CNC file, parts CSV, assembly and install guide) work as for F/S 02. Release checks that the sections, cut list, DXF and allowances are unchanged since acceptance.
 
 ## Where records live
 

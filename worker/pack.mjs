@@ -88,8 +88,10 @@ function file(body, type, download) {
 // built from the cut list. The DXF is stamped RFQ only until release.
 function imported(kind, snap, released, files) {
   const d = snap.design;
-  check(d?.kind === "import", "This revision has no imported design", 404);
-  const layout = importBuild({ ...d.p, rows: d.rows }),
+  check(d?.kind === "import" || d?.kind === "estimate", "This revision has no custom estimate", 404);
+  const cut = d.rows?.length > 0;
+  check(cut || kind === "guide", "This job has no CNC parts: there is no cut list in its estimate", 404);
+  const layout = cut ? importBuild({ ...d.p, rows: d.rows }) : { parts: [], sheets: [] },
     name = snap.ref + (released ? "" : "-RFQ");
   if (kind === "cnc") {
     if (d.dxf) {
@@ -116,15 +118,30 @@ function imported(kind, snap, released, files) {
     "<h2>Key details</h2><table>" +
     rows(["Overall size (W × H × D)", b.width + " × " + b.height + " × " + b.depth + " mm"]) +
     rows(["Material", b.material + (b.finish ? " · " + b.finish : "")]) +
-    rows(["Design source", d.source + (d.dxf ? " · DXF " + d.dxf.name : " · no DXF, nested layout from Studio")]) +
-    rows(["Panels", layout.parts.length + " on " + Object.entries(sheets).map(([t, n]) => n + " × " + t + " mm").join(", ") + " sheets"]) +
-    "</table><h2>Hardware and extras</h2><table>" +
-    (hardware.length ? hardware.map((i) => rows([i.code, i.qty])).join("") : rows(["None listed in the quotation"])) +
+    (cut
+      ? rows(["Design source", d.source + (d.dxf ? " · DXF " + d.dxf.name : " · no DXF, nested layout from Studio")]) +
+        rows(["Panels", layout.parts.length + " on " + Object.entries(sheets).map(([t, n]) => n + " × " + t + " mm").join(", ") + " sheets"])
+      : rows(["CNC panels", "None: no cut list in this estimate"])) +
+    "</table>" +
+    (d.kind === "estimate"
+      ? "<h2>Scope by section</h2><table>" +
+        rows(["Section", "Item", "Qty"], "th") +
+        (d.cost?.items || [])
+          .filter((i) => i.section && i.section !== "CNC panels" && !skip.includes(i.code))
+          .map((i) => rows([i.section, i.name, i.qty + (i.unit && i.unit !== "job" ? " " + i.unit : "")]))
+          .join("") +
+        "</table>"
+      : "<h2>Hardware and extras</h2><table>" +
+        (hardware.length ? hardware.map((i) => rows([i.code, i.qty])).join("") : rows(["None listed in the quotation"])) +
+        "</table>") +
+    "<table>" +
     "</table><p><small>Confirm products against the brief: " + esc(b.hardware) + "</small></p>" +
     "<h2>Steps</h2><ol>" +
     [
-      ["Check the parts", [layout.parts.length + " labelled panels. Tick each ID against the part schedule before leaving the CNC workshop.", "Check thickness, grain direction (A along grain) and edge damage. Set aside anything chipped."]],
-      ["Assemble", ["Assemble to the design drawings from " + d.source + ". Dry-fit first and check the diagonals before fixing."]],
+      cut
+        ? ["Check the parts", [layout.parts.length + " labelled panels. Tick each ID against the part schedule before leaving the CNC workshop.", "Check thickness, grain direction (A along grain) and edge damage. Set aside anything chipped."]]
+        : ["Check the materials", ["Check every item in the scope above is on site or in the van before starting."]],
+      ["Assemble", ["Assemble to the design drawings" + (d.source ? " from " + d.source : "") + ". Dry-fit first and check the diagonals before fixing."]],
       ["Mark and check the site", ["Check the wall and floor, find studs or confirm the masonry, and check for services before drilling.", "Installation notes: " + (b.install || "none")]],
       ["Install", ["Fix level and plumb with fixings that suit the wall. Fit hardware and adjust doors and drawers."]],
       ["Final checks and handover", ["All fixings tight; doors and drawers adjusted; labels removed; surfaces cleaned.", "Take photos, and show the client how to use and look after the piece."]],

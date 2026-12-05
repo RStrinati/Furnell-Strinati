@@ -8,11 +8,12 @@ import {
   csv,
   migrate,
   importStudy,
+  variationCost,
 } from "./model.mjs";
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 import { appointments, calendar } from "./calendar.mjs";
-import { archive, pdf, record, invoicePdf } from "./quote.mjs";
-import { readFlow, advance, pay, status } from "./flow.mjs";
+import { archive, pdf, record, invoicePdf, variationPdf } from "./quote.mjs";
+import { readFlow, advance, pay, status, addVariation, decideVariation } from "./flow.mjs";
 import { workshop } from "./pack.mjs";
 import { records, fit } from "./records.mjs";
 const [ops, template, supplier] = [
@@ -75,7 +76,7 @@ export async function operations(api, store, e, path, d, email) {
     });
   const [, action, id, ref, extra] = path.split("/");
   check(
-    !extra && (!id || jobId.test(id)) && (!ref || /^K-\d+-[RI]\d+$/.test(ref)),
+    !extra && (!id || jobId.test(id)) && (!ref || /^K-\d+-[RIV]\d+$/.test(ref)),
   );
   if (id) {
     const pending = await store.get("pending:" + id);
@@ -204,6 +205,13 @@ export async function operations(api, store, e, path, d, email) {
       headers: { "Content-Type": "application/pdf" },
     });
   }
+  if (action === "variation") {
+    const v = (flow.variations || []).find((x) => x.no === ref);
+    check(v, "Variation unavailable", 404);
+    return new Response(variationPdf(v, snapshot(flow.accepted.ref), isTest(job)), {
+      headers: { "Content-Type": "application/pdf" },
+    });
+  }
   if (["cnc", "parts", "guide"].includes(action)) {
     const snap = snapshot(ref);
     check(snap, "Revision unavailable", 404);
@@ -244,7 +252,7 @@ export async function operations(api, store, e, path, d, email) {
       !["brief", "design", "draft", "issue", "configure"].includes(action),
     "Accepted on " +
       flow.accepted?.ref +
-      ". The brief, design and quotation are locked; record variations in the step notes.",
+      ". The brief, design and quotation are locked; add a variation in section 06 for any change.",
     409,
   );
   async function saveFlow(next) {
@@ -263,6 +271,20 @@ export async function operations(api, store, e, path, d, email) {
   if (action === "paid") {
     check(/^K-\d+-I\d+$/.test(ref || ""), "Choose an invoice");
     return saveFlow(pay(flow, ref, d, email));
+  }
+  // Variations after acceptance: priced with the accepted quotation's
+  // contingency and margin and the current price list.
+  if (action === "vary") {
+    check(flow.accepted, "Variations start after the quotation is accepted", 409);
+    const snap = snapshot(flow.accepted.ref);
+    check(Number.isFinite(snap?.design?.p?.margin), "Variations are set up for F/S 02 and custom jobs", 409);
+    const { stockRows } = await getRates(),
+      v = variationCost(d.lines, snap.design.p, stockRows);
+    return saveFlow(addVariation(flow, { ...v, id, title: d.title, gstRate: snap.rates.gst || 0 }, email));
+  }
+  if (action === "approve" || action === "withdraw") {
+    check(/^K-\d+-V\d+$/.test(ref || ""), "Choose a variation");
+    return saveFlow(decideVariation(flow, ref, d, email, snapshot(flow.accepted?.ref), action === "approve"));
   }
   async function save(b, model, stage) {
     db.saveProject(
@@ -395,7 +417,7 @@ export async function operations(api, store, e, path, d, email) {
         db.putFile(hash, name, m.dxfText);
         dxf = { hash, name, size: m.dxfText.length };
       } else if (dxf) check(db.file(dxf.hash), "DXF missing. Upload it again.");
-      model = importStudy(brief, { kind: m.kind, source: m.source, rows: m.rows, p: m.p, dxf }, stockRows);
+      model = importStudy(brief, { kind: m.kind, source: m.source, rows: m.rows, p: m.p, sections: m.sections, dxf }, stockRows);
     } else {
       check(
         Array.isArray(d.model?.state?.cabinets) &&
@@ -436,7 +458,7 @@ export async function operations(api, store, e, path, d, email) {
     amount,
     gst: +(amount * rates.gst).toFixed(2),
     cost: fs ? +fs.cost.loaded.toFixed(2) : quick.cost,
-    hours: fs ? fs.p.design + fs.p.shop + fs.p.install : "",
+    hours: fs ? (fs.kind === "estimate" ? fs.cost.hours : fs.p.design + fs.p.shop + fs.p.install) : "",
     sample: !fs || fs.cost.sample || rates.approved !== 1,
     date: new Date().toISOString().slice(0, 10),
   };

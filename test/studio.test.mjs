@@ -845,7 +845,7 @@ test("custom imported design: cut list + DXF through quote, release and workshop
   const dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nCUT\n10\n0\n20\n0\n11\n100\n21\n0\n0\nENDSEC\n0\nEOF\n";
   await go("design/" + K, { version: 1, model: { kind: "import", source: "kitchen.csv", rows, p, dxf: null, dxfText: dxf, dxfName: "kitchen/../v2.dxf" } });
   y = await go("project/" + K);
-  assert.equal(y.design.kind, "import");
+  assert.equal(y.design.kind, "estimate", "a plain import is saved as an estimate");
   assert.equal(y.design.panels, 8);
   assert.match(y.design.dxf.hash, /^[0-9a-f]{64}$/);
   assert.equal(y.design.dxf.name, "kitchen_.._v2.dxf");
@@ -856,7 +856,10 @@ test("custom imported design: cut list + DXF through quote, release and workshop
   // Re-saving with the stored reference keeps the same file.
   await go("design/" + K, { version: 2, model: { kind: "import", source: "kitchen.csv", rows, p: { ...p, extra: 50 }, dxf: y.design.dxf } });
   y = await go("project/" + K);
-  assert.equal(y.design.p.extra, 50);
+  assert.deepEqual(
+    y.design.sections.find((s) => s.name === "Hardware & extras").lines.at(-1),
+    { type: "allowance", name: "Other costs", cost: 50, markup: 0 },
+  );
   await assert.rejects(
     go("design/" + K, { version: 3, model: { kind: "import", source: "x.csv", rows, p, dxf: { ...y.design.dxf, hash: "0".repeat(64) } } }),
     /DXF missing/,
@@ -880,6 +883,122 @@ test("custom imported design: cut list + DXF through quote, release and workshop
   const parts = await (await go("parts/" + K + "/" + R1)).text();
   assert.equal(parts.trim().split("\n").length, 9);
   assert.match(parts, /^RFQ ONLY/);
+});
+
+test("custom estimate: sections, allowances and options price, quote and pack without a cut list", async () => {
+  const { sheets, go } = fixture();
+  const K = "K-0006";
+  sheets.Jobs.push([K, "", "Batten Wall", "", "", "", "", "Consultation"]);
+  const b = { ...brief, product: "CUSTOM", width: 3200, height: 2400, depth: 100, desktop: 0, drawers: 0, shelves: 0, trays: 0, led: false, verified: true };
+  await go("brief/" + K, { version: 0, brief: b });
+  let y = await go("project/" + K);
+  const { estimateDefaults, estimateCost, fsParse } = await import("../dist/engines.mjs");
+  const e = estimateDefaults(y.rates);
+  e.sections.push({
+    name: "Battened wall",
+    lines: [
+      { type: "item", code: "RUNNER", qty: 4 },
+      { type: "allowance", name: "Electrician", cost: 400, markup: 10 },
+      { type: "allowance", name: "LED strip", cost: 200, markup: 0, optional: true },
+    ],
+  });
+  await go("design/" + K, { version: 1, model: e });
+  y = await go("project/" + K);
+  const c = y.design.cost;
+  assert.equal(y.design.kind, "estimate");
+  assert.equal(y.design.panels, 0);
+  assert.ok(c.items.some((i) => i.code === "ALLOW" && i.name === "Electrician" && i.amount === 440));
+  assert.ok(!c.items.some((i) => i.name === "LED strip"), "options stay out of the total");
+  const k = (1 + y.design.p.risk / 100) / (1 - y.design.p.margin / 100);
+  assert.equal(c.options[0].price, Math.round(200 * k * 100) / 100);
+  assert.equal(Math.round(c.sections.reduce((s, x) => s + x.price, 0) * 100), Math.round(c.price * 100), "sections add up to the price");
+  assert.equal(y.quick.target, Math.round(c.price * 100) / 100);
+  assert.equal(c.hours, e.sections[0].lines[0].qty + e.sections[0].lines[1].qty + e.sections[1].lines[0].qty);
+  // Same engine, same answer in the browser.
+  assert.equal(estimateCost(e, null, fsParse(csvRows(stock))).price, c.price);
+  await assert.rejects(go("design/" + K, { version: 2, model: { ...e, sections: [{ name: "Empty", lines: [] }] } }), /at least one line/);
+  await assert.rejects(go("design/" + K, { version: 2, model: { ...e, sections: [...e.sections, { name: "Design & workshop", lines: [] }] } }), /different name/);
+  await assert.rejects(go("design/" + K, { version: 2, model: { ...e, sections: [{ name: "X", lines: [{ type: "item", code: "NOPE", qty: 1 }] }] } }), /NOPE/);
+  await go("draft/" + K, { version: 2 });
+  const R1 = K + "-R1",
+    pdf = await (await go("pdf/" + K + "/" + R1)).text();
+  assert.match(pdf, /\(Battened wall\) Tj/);
+  assert.match(pdf, /Options, not included/);
+  assert.match(pdf, /\+ LED strip/);
+  const guide = await (await go("guide/" + K + "/" + R1)).text();
+  assert.match(guide, /Scope by section/);
+  assert.match(guide, /Electrician/);
+  assert.match(guide, /no cut list/);
+  await assert.rejects(go("cnc/" + K + "/" + R1), /no CNC parts/);
+  // Release must notice a changed section, not just changed settings.
+  const { nextStep } = await import("../worker/flow.mjs");
+  const snap = JSON.parse(sheets.Quotes.find((r) => r[0] === R1)[13]);
+  const changed = { ...y.design, sections: [...y.design.sections, { name: "More", lines: [{ type: "item", code: "RUNNER", qty: 1 }] }] };
+  const n = nextStep({ steps: { accept: { at: "x" } }, invoices: [], accepted: { ref: R1 } }, { test: true, brief: b, design: changed, history: [], snapshot: () => snap, equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  assert.match(n.blocked, /no longer matches/);
+});
+
+test("variations after acceptance: priced, approved into the balance, or invoiced after it", async () => {
+  const { go } = fixture();
+  const b = { ...brief, verified: true };
+  await go("configure/" + id, { version: 0, brief: b, tune: {} });
+  let y = await go("project/" + id);
+  await assert.rejects(go("vary/" + id, { version: y.version, title: "Early", lines: [{ type: "allowance", name: "X", cost: 10 }] }), /after the quotation is accepted/);
+  await go("draft/" + id, { version: y.version });
+  y = await go("project/" + id);
+  const R1 = id + "-R1";
+  await go("progress/" + id, { version: y.version, step: "accept", confirm: R1 });
+  y = await go("project/" + id);
+  const p = y.design.p,
+    k = (1 + p.risk / 100) / (1 - p.margin / 100);
+  await go("vary/" + id, { version: y.version, title: "Add two drawers' runners and an electrician", lines: [{ type: "item", code: "RUNNER", qty: 2 }, { type: "allowance", name: "Electrician", cost: 300, markup: 0 }] });
+  y = await go("project/" + id);
+  const V1 = y.flow.variations[0];
+  assert.equal(V1.no, id + "-V1");
+  assert.equal(V1.amount, Math.round((150 + 300) * k * 100) / 100);
+  assert.equal(V1.approved, null);
+  const vpdf = await (await go("variation/" + id + "/" + V1.no)).text();
+  assert.match(vpdf, /FOR APPROVAL|TEST VARIATION/);
+  assert.match(vpdf, /Electrician/);
+  // A credit, then withdrawn.
+  await go("vary/" + id, { version: y.version, title: "Client supplies own LED", lines: [{ type: "allowance", name: "LED credit", cost: -90 }] });
+  y = await go("project/" + id);
+  assert.ok(y.flow.variations[1].amount < 0);
+  await assert.rejects(go("approve/" + id + "/" + V1.no, { version: y.version, confirm: "wrong" }), /Confirm/);
+  await go("approve/" + id + "/" + V1.no, { version: y.version, confirm: V1.no, note: "Signed PDF" });
+  y = await go("project/" + id);
+  await go("withdraw/" + id + "/" + id + "-V2", { version: y.version, confirm: id + "-V2" });
+  y = await go("project/" + id);
+  assert.ok(y.flow.variations[1].withdrawn);
+  // Through to installed: the balance includes V1.
+  const dep = y.flow.invoices[0];
+  await go("paid/" + id + "/" + dep.no, { version: y.version, confirm: dep.no });
+  for (const step of ["release", "ordered", "collected", "assembled"]) {
+    y = await go("project/" + id);
+    await go("progress/" + id, { version: y.version, step, confirm: true });
+  }
+  y = await go("project/" + id);
+  await go("vary/" + id, { version: y.version, title: "Pending", lines: [{ type: "allowance", name: "Extra fixing", cost: 50 }] });
+  y = await go("project/" + id);
+  assert.match(y.flow.next.blocked, /Approve or withdraw variation K-0001-V3/);
+  await go("withdraw/" + id + "/" + id + "-V3", { version: y.version, confirm: id + "-V3" });
+  y = await go("project/" + id);
+  await go("progress/" + id, { version: y.version, step: "installed", confirm: true });
+  y = await go("project/" + id);
+  const bal = y.flow.invoices[1];
+  assert.equal(bal.kind, "Balance");
+  assert.equal(Math.round((dep.amount + bal.amount) * 100), Math.round((y.flow.accepted.amount + V1.amount) * 100));
+  assert.deepEqual(bal.variations, [V1.no]);
+  // After the balance: an approved variation gets its own invoice.
+  await go("vary/" + id, { version: y.version, title: "Late extra shelf", lines: [{ type: "allowance", name: "Shelf", cost: 80 }] });
+  y = await go("project/" + id);
+  await go("approve/" + id + "/" + id + "-V4", { version: y.version, confirm: id + "-V4", note: "Email" });
+  y = await go("project/" + id);
+  const late = y.flow.invoices.at(-1);
+  assert.equal(late.kind, "Variation");
+  assert.equal(late.variation, id + "-V4");
+  const inv = await (await go("invoice/" + id + "/" + late.no)).text();
+  assert.match(inv, /Variation K-0001-V4/);
 });
 
 test("custom design without a DXF gets Studio's nested sheet layout", async () => {

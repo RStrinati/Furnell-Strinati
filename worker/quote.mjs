@@ -29,10 +29,13 @@ export function invoicePdf(v, s, test) {
     540,
     v.kind === "Deposit"
       ? "Deposit on acceptance of quotation " + v.ref
-      : "Balance on installation of quotation " + v.ref,
+      : v.kind === "Variation"
+        ? (v.amount < 0 ? "Credit for variation " : "Variation ") + v.variation + " to quotation " + v.ref
+        : "Balance on installation of quotation " + v.ref,
     14,
   );
   line(515, "Quoted total " + money(s.amount + s.gst));
+  if (v.variations?.length) line(497, "Includes approved variations " + v.variations.join(", "), 11);
   line(470, "Amount before GST", 12);
   line(470, money(v.amount), 12, 380);
   line(450, r.gst ? "GST" : "GST (not registered)", 12);
@@ -46,6 +49,52 @@ export function invoicePdf(v, s, test) {
       : "Payment details to be confirmed.",
   );
   line(330, "Reference " + v.no);
+  line(75, business(r), 10);
+  return done();
+}
+// A variation for the client to agree: what changes and the change in price.
+export function variationPdf(v, s, test) {
+  const { line, done } = writer(),
+    r = s.rates || {},
+    credit = v.amount < 0;
+  line(768, "F/S     FURNELL STRINATI", 22);
+  line(745, business(r), 10);
+  line(
+    700,
+    test
+      ? "TEST VARIATION   /   NOT A CONTRACT CHANGE"
+      : v.withdrawn
+        ? "VARIATION   /   WITHDRAWN"
+        : v.approved
+          ? "VARIATION   /   APPROVED " + v.approved.at.slice(0, 10)
+          : "VARIATION   /   FOR APPROVAL",
+    16,
+  );
+  line(667, v.no + "     |     " + v.at.slice(0, 10) + "     |     to quotation " + s.ref);
+  line(621, String(s.client).slice(0, 53), 16);
+  let y = 585;
+  for (const part of String(v.title).match(/.{1,60}/gs).slice(0, 2)) {
+    line(y, part, 14);
+    y -= 20;
+  }
+  y -= 10;
+  for (const i of (v.items || []).slice(0, 12)) {
+    line(y, (i.code === "ALLOW" ? i.name : i.name || i.code).slice(0, 60) + (i.code === "ALLOW" ? "" : "   x " + i.qty + (i.unit && i.unit !== "job" ? " " + i.unit : "")), 11);
+    y -= 16;
+  }
+  if ((v.items || []).length > 12) line(y, "and " + (v.items.length - 12) + " more lines", 10);
+  line(300, credit ? "Credit before GST" : "Change in price before GST", 12);
+  line(300, money(v.amount), 12, 380);
+  line(280, r.gst ? "GST" : "GST (not registered)", 12);
+  line(280, money(v.gst), 12, 380);
+  line(250, credit ? "Total credit" : "Total change", 16);
+  line(250, money(v.amount + v.gst), 16, 380);
+  line(
+    200,
+    "Quotation " + s.ref + " total " + money(s.amount + s.gst) + ". Approved variations are added to the balance invoice.",
+    10,
+  );
+  line(150, "Approved by client  ______________________________     Date  ____________", 11);
   line(75, business(r), 10);
   return done();
 }
@@ -109,7 +158,33 @@ export function pdf(s, issued = false) {
     );
   if (b.desktop && b.product !== "CUSTOM") line(486, "Desktop height " + b.desktop + " mm");
   let y = 450;
-  for (const [label, v] of [
+  const est = b.product === "CUSTOM" && s.design?.kind === "estimate" ? s.design.cost : null;
+  if (est) {
+    // Custom estimate: material, then each section with its price, then options.
+    line(y, "Material - " + (b.material || "To confirm") + (b.finish ? "   /   Finish - " + b.finish : ""), 11);
+    y -= 26;
+    const shown = est.sections.slice(0, est.options.length ? 6 : 9);
+    for (const sec of shown) {
+      line(y, String(sec.name).slice(0, 52));
+      line(y, money(sec.price), 12, 400);
+      y -= 18;
+    }
+    if (est.sections.length > shown.length) {
+      line(y, "and " + (est.sections.length - shown.length) + " more sections (see the estimate)", 10);
+      y -= 18;
+    }
+    if (est.options.length) {
+      y -= 8;
+      line(y, "Options, not included in the total" + (gst ? " (before GST)" : ""), 11);
+      y -= 17;
+      for (const o of est.options.slice(0, 3)) {
+        line(y, "+ " + String(o.name).slice(0, 50) + (o.qty !== 1 ? " x " + o.qty : ""), 11);
+        line(y, money(o.price), 11, 400);
+        y -= 16;
+      }
+      if (est.options.length > 3) line(y, "and " + (est.options.length - 3) + " more options", 10);
+    }
+  } else for (const [label, v] of [
     ["Material", b.material],
     ["Finish", b.finish],
     ["Storage", b.storage],

@@ -178,6 +178,58 @@ function importCost(c,m,rates){
  const base=items.reduce((a,b)=>a+b.amount,0),loaded=base*(1+c.risk/100);
  return {items,base,loaded,price:loaded/(1-c.margin/100),sample}
 }
+// Custom job estimate: sections of lines, plus an optional imported cut list (CNC sheet parts).
+// Line: {type:'item',code,qty,optional} priced from the price list (any unit: each, m, hour, job...),
+// or {type:'allowance',name,cost,markup,optional} for trades, hire and other one-off costs (cost + markup %).
+// Optional lines are priced on their own (with contingency and margin) and kept out of the total.
+const SECTION_LIMIT=20,LINE_LIMIT=60;
+function estimateDefaults(r={}){
+ const d=importDefaults(r);
+ return {kind:'estimate',source:'',rows:[],dxf:null,p:{sheetL:d.sheetL,sheetW:d.sheetW,kerf:d.kerf,trim:d.trim,risk:d.risk,margin:d.margin},
+  sections:[{name:'Design & workshop',lines:[{type:'item',code:'DESIGN',qty:d.design},{type:'item',code:'SHOP',qty:d.shop},{type:'item',code:'FINISH',qty:1},{type:'item',code:'DELIVERY',qty:1}]},
+   {name:'Installation',lines:[{type:'item',code:'INSTALL',qty:d.install}]}]}
+}
+// Custom designs saved before estimates: labour hours, delivery, finish, items and the extra allowance become lines. Same price.
+function fromImport(d){
+ if(d?.kind!=='import')return d;
+ const p=d.p||{},hw=(p.items||[]).map(i=>({type:'item',code:i.code,qty:i.qty}));
+ if(+p.extra>0)hw.push({type:'allowance',name:'Other costs',cost:+p.extra,markup:0});
+ return {kind:'estimate',source:d.source||'',rows:d.rows||[],dxf:d.dxf||null,p:{sheetL:p.sheetL,sheetW:p.sheetW,kerf:p.kerf,trim:p.trim,risk:p.risk,margin:p.margin},
+  sections:[{name:'Design & workshop',lines:[{type:'item',code:'DESIGN',qty:p.design},{type:'item',code:'SHOP',qty:p.shop},{type:'item',code:'FINISH',qty:1},{type:'item',code:'DELIVERY',qty:1}]},
+   ...(hw.length?[{name:'Hardware & extras',lines:hw}]:[]),{name:'Installation',lines:[{type:'item',code:'INSTALL',qty:p.install}]}]}
+}
+// Price one line. rates: the parsed price list.
+function linePrice(l,rates){
+ if(l.type==='allowance'){
+  if(!Number.isFinite(l.cost)||!Number.isFinite(l.markup??0))throw Error('Check the cost of '+(l.name||'the allowance'));
+  return {code:'ALLOW',name:String(l.name||'Allowance'),qty:1,unit:'job',amount:Math.round(l.cost*(1+(l.markup||0)/100)*100)/100,ok:true}}
+ const r=rates.get(l.code);
+ if(!r||!Number.isFinite(r.price))throw Error('Add a price for '+l.code+' to Prices, or choose another item.');
+ if(!Number.isFinite(l.qty))throw Error('Check the quantity for '+l.code);
+ return {code:l.code,name:r.n||l.code,qty:l.qty,unit:r.u,amount:Math.round(l.qty*r.price*100)/100,ok:r.ok}
+}
+// e: estimate design; m: nested cut list (importBuild) or null.
+function estimateCost(e,m,rates){
+ const p=e.p,k=(1+p.risk/100)/(1-p.margin/100),items=[],options=[],r2=v=>Math.round(v*100)/100;let sample=false;
+ const add=(it,section,optional)=>{if(!it.ok)sample=true;delete it.ok;if(!it.qty&&!it.amount)return;
+  if(optional)options.push({...it,section,price:r2(it.amount*k)});else items.push({...it,section})};
+ if(m&&m.parts.length){
+  for(const t of [...new Set(m.sheets.map(s=>s.t))].sort((a,b)=>b-a)){
+   const code='PLY'+String(t).padStart(2,'0'),r=rates.get(code);
+   if(!r||r.u!=='sheet'||!Number.isFinite(r.price))throw Error('Add a '+code+' row (unit sheet) to Prices for the '+t+' mm parts.');
+   if(r.h!==t||r.l!==p.sheetL||r.w!==p.sheetW)throw Error('Match '+code+' dimensions to the selected stock.');
+   add({...linePrice({type:'item',code,qty:m.sheets.filter(s=>s.t===t).length},rates)},'CNC panels')}
+  add(linePrice({type:'item',code:'CUT',qty:1},rates),'CNC panels')}
+ for(const s of e.sections)for(const l of s.lines)add(linePrice(l,rates),s.name,!!l.optional);
+ add(linePrice({type:'item',code:'OVERHEAD',qty:1},rates),'');
+ const base=items.reduce((a,b)=>a+b.amount,0),overhead=items.filter(i=>!i.section).reduce((a,b)=>a+b.amount,0),loaded=base*(1+p.risk/100),price=loaded/(1-p.margin/100);
+ // Section prices for the quotation: overhead shared in proportion to each section's cost.
+ const names=[...new Set(items.filter(i=>i.section).map(i=>i.section))],own=base-overhead;
+ const sections=names.map(n=>{const c=items.filter(i=>i.section===n).reduce((a,b)=>a+b.amount,0);return {name:n,price:r2((c+(own?overhead*c/own:0))*k)}});
+ if(sections.length)sections.at(-1).price=r2(sections.at(-1).price+r2(price)-sections.reduce((a,b)=>a+b.price,0));
+ const hours=items.filter(i=>i.unit==='hour').reduce((a,b)=>a+b.qty,0);
+ return {items,options,sections,base,loaded,price,sample,hours}
+}
 function fsParse(raw){
  const lines=[];let row=[],v='',q=false;
  for(let i=0;i<raw.length;i++){const c=raw[i];if(c==='"'){if(q&&raw[i+1]==='"'){v+='"';i++}else q=!q}

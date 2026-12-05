@@ -410,3 +410,43 @@ body:has(#editor[open]) {
 #decision .item input {
   width: 90px;
 }
+#decision .esection {
+  border: 1px solid #d6d2c8;
+  padding: 10px;
+  margin: 10px 0;
+  min-width: 0;
+}
+#decision .ehead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#decision .ehead input {
+  flex: 1;
+  font-weight: 600;
+}
+#decision .ehint {
+  display: block;
+  color: #6b7068;
+  margin: 4px 0;
+}
+#decision .eline {
+  flex-wrap: wrap;
+  border-bottom: 1px solid #e6e2d8;
+  padding-bottom: 8px;
+}
+#decision .eline select {
+  max-width: 220px;
+}
+#decision .eline input:not([type]) {
+  width: 160px;
+}
+#decision .eline label.check {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+}
+#decision .eline input[type="checkbox"] {
+  width: auto;
+}
