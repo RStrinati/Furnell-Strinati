@@ -214,3 +214,4 @@ p {
     font-size: 11px;
   }
 }
+input.share { width: min(32em, 100%); font-size: 12px; }

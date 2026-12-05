@@ -260,9 +260,70 @@ async function openProject(id) {
           }
         }),
       );
+    shareRow(r, q, id);
     $("revisions").append(r);
   }
   delivery();
+}
+// Client link for a revision: Studio makes the link, a founder sends it.
+function shareRow(r, q, id) {
+  const mine = (x.shares || []).filter((s) => s.ref === q.ref),
+    live = mine.find((s) => s.url),
+    reply = mine.findLast((s) => s.response)?.response,
+    i = x.history.indexOf(q),
+    newer = x.history.slice(i + 1).some((h) => h.status === "Issued" || x.test),
+    open = (q.status === "Issued" || x.test) && !newer && !x.flow?.accepted;
+  if (live) {
+    const box = document.createElement("input");
+    box.readOnly = true;
+    box.value = live.url;
+    box.className = "share";
+    box.onfocus = () => box.select();
+    r.append(
+      document.createElement("br"),
+      "Client link ",
+      box,
+      " ",
+      button("Copy", async () => {
+        await navigator.clipboard.writeText(live.url);
+        notice("Link copied. Send it to the client yourself.");
+      }),
+      " ",
+      button("Turn off link", async () => {
+        if (confirm("Turn off the client link for " + q.ref + "? The client will see that the quotation is no longer available."))
+          await change("unshare/" + id + "/" + q.ref, { confirm: q.ref }, true);
+      }),
+    );
+  } else if (open && !reply)
+    r.append(
+      " ",
+      button("Make client link", async () => {
+        await change("share/" + id + "/" + q.ref, {}, true);
+      }),
+    );
+  if (reply) {
+    const p = document.createElement("p");
+    p.className = "flag";
+    p.textContent =
+      "Accepted online by " +
+      reply.name +
+      " on " +
+      reply.at.slice(0, 10) +
+      (reply.options.length ? " · with " + reply.options.map((o) => o.name).join(", ") : " · no options") +
+      " · AUD " +
+      reply.total.toLocaleString("en-AU", { minimumFractionDigits: 2 }) +
+      (reply.gst ? " incl. GST" : " (no GST)") +
+      ". Check it, then record the acceptance in Delivery." +
+      (reply.options.length ? " Include the options first and issue a new revision." : "");
+    r.append(p);
+    if (reply.options.length && x.brief.product === "CUSTOM" && !x.flow?.accepted)
+      r.append(
+        button("Include chosen options in the estimate", async () => {
+          if (confirm("Make the client's chosen options standard lines in the working estimate?"))
+            await change("apply/" + id + "/" + q.ref, { confirm: q.ref }, true);
+        }),
+      );
+  }
 }
 function link(text, href) {
   const a = document.createElement("a");

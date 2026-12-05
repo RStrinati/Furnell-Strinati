@@ -564,9 +564,9 @@ function workshop(p, m, a) {
 function importPage() {
   const saved = ["import", "estimate"].includes(x.design?.kind) ? fromImport(structuredClone(x.design)) : null,
     est = saved
-      ? { source: saved.source || "", rows: saved.rows || [], dxf: saved.dxf || null, p: saved.p, sections: saved.sections }
+      ? { source: saved.source || "", rows: saved.rows || [], dxf: saved.dxf || null, image: saved.image || null, p: saved.p, sections: saved.sections }
       : estimateDefaults(x.rates);
-  Object.assign(est, { columns: null, dxfText: null, dxfName: null });
+  Object.assign(est, { columns: null, dxfText: null, dxfName: null, imageData: null, imageName: null, imageRemoved: false });
   stock = fsParse(x.csv);
   const codes = [...stock.keys()].filter((c) => c !== "OVERHEAD"),
     output = node("div"),
@@ -704,6 +704,39 @@ function importPage() {
     list.append(add);
   }
   sections();
+  // A picture of the design for the client's quotation page: a SketchUp or
+  // Enscape render, a sketch or a photo of similar work.
+  const pic = details(panel, "Design image for the client", !!est.image);
+  const imageInput = Object.assign(node("input"), { type: "file", accept: "image/jpeg,image/png,image/webp" }),
+    imageLabel = node("label", "Image · JPG, PNG or WebP, 1.4 MB at most"),
+    imageInfo = node("p"),
+    imageView = node("img"),
+    imageClear = btn("Remove image", () => {
+      Object.assign(est, { image: null, imageData: null, imageName: null, imageRemoved: true });
+      changed();
+    });
+  imageView.alt = "Design image";
+  imageView.style.maxWidth = "100%";
+  imageLabel.append(imageInput);
+  pic.append(
+    node("p", "Optional. Shown on the client's quotation page. Studio cannot draw custom work, so attach a render or sketch that matches this estimate."),
+    imageLabel,
+    imageInfo,
+    imageView,
+    imageClear,
+  );
+  imageInput.onchange = () => {
+    const f = imageInput.files[0];
+    if (!f) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return fail("Choose a JPG, PNG or WebP image.");
+    if (f.size > 1400000) return fail("The image is over 1.4 MB. Export it smaller (about 1600 px wide is plenty).");
+    const r = new FileReader();
+    r.onload = () => {
+      Object.assign(est, { image: null, imageData: r.result, imageName: f.name.slice(0, 200), imageRemoved: false });
+      changed();
+    };
+    r.readAsDataURL(f);
+  };
   // Cut list and DXF for CNC parts.
   const cnc = details(panel, "CNC parts · cut list and DXF", !!est.rows.length);
   cnc.append(
@@ -780,6 +813,14 @@ function importPage() {
           ? "DXF " + est.dxf.name + " · " + Math.round(est.dxf.size / 1024) + " KB · stored in Studio"
           : "No DXF: the CNC file will be Studio's nested sheet layout of the cut list.";
     clear.hidden = !est.rows.length && !est.dxf && !est.dxfText;
+    imageInfo.textContent = est.imageData
+      ? est.imageName + " · " + Math.round(est.imageData.length / 1370) + " KB · stored when you save"
+      : est.image
+        ? est.image.name + " · stored in Studio"
+        : "No image: the client page shows the scope only.";
+    imageView.hidden = !est.imageData;
+    if (est.imageData) imageView.src = est.imageData;
+    imageClear.hidden = !est.image && !est.imageData;
     for (const b of list.querySelectorAll(".eprice")) b.textContent = "";
     try {
       validateInputs();
@@ -832,6 +873,8 @@ function importPage() {
         sections: est.sections.map((s) => ({ name: s.name.trim(), lines: s.lines })),
         dxf: est.dxf,
         ...(est.dxfText ? { dxfText: est.dxfText, dxfName: est.dxfName } : {}),
+        ...(est.image ? { image: est.image } : {}),
+        ...(est.imageData ? { imageData: est.imageData, imageName: est.imageName } : est.imageRemoved ? { imageData: null } : {}),
       };
       next.disabled = false;
     } catch (e) {

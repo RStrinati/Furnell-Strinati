@@ -1,5 +1,6 @@
 import { founder, google, origin, check, owner } from "./auth.mjs";
 import { operations } from "./operations.mjs";
+import { client } from "./client.mjs";
 function secure(response) {
   const r = new Response(response.body, response);
   r.headers.set("Cache-Control", "private, no-store");
@@ -19,6 +20,14 @@ export class Studio {
   }
   fetch(req) {
     const task = this.tail.then(async () => {
+      const path = new URL(req.url).pathname;
+      // Client quotation links: no Google access and no founder identity.
+      if (path.startsWith("/q/"))
+        try {
+          return await client(this.store, path, req.method, req.method === "POST" ? await req.json() : null);
+        } catch (err) {
+          return Response.json({ error: err.status ? err.message : "Something went wrong. Please try again." }, { status: err.status || 500 });
+        }
       try {
         const email = req.headers.get("x-studio-user");
         const api = await google(this.store, this.env, req, email);
@@ -59,6 +68,24 @@ export default {
   async fetch(r, e) {
     const u = new URL(r.url),
       p = u.pathname;
+    // Client quotation links are the only routes outside Cloudflare Access:
+    // an unguessable token per quotation, turned on and off in Studio.
+    if (u.origin === origin && /^\/q\/[0-9a-f]{64}(\/(pdf|image|accept))?$/.test(p)) {
+      const post = p.endsWith("/accept");
+      if (
+        post
+          ? r.method !== "POST" || r.headers.get("origin") !== origin || r.headers.get("content-type") !== "application/json"
+          : r.method !== "GET"
+      )
+        return secure(new Response("Denied", { status: 403 }));
+      if (post && (await r.clone().arrayBuffer()).byteLength > 4000) return secure(new Response("Too large", { status: 413 }));
+      const h = new Headers({ "content-type": "application/json" });
+      return secure(
+        await e.STUDIO.get(e.STUDIO.idFromName("operations")).fetch(
+          new Request(origin + p, { method: r.method, headers: h, body: post ? await r.text() : null }),
+        ),
+      );
+    }
     const diagnostic = { step: "hostname" };
     const user = u.origin === origin && (await founder(r, e, diagnostic));
     if (!user)

@@ -1001,6 +1001,108 @@ test("variations after acceptance: priced, approved into the balance, or invoice
   assert.match(inv, /Variation K-0001-V4/);
 });
 
+test("client link: page with picture and options, accept once, include options, superseded and turned off", async () => {
+  const { client } = await import("../worker/client.mjs");
+  const { sheets, store, go } = fixture();
+  const b = { ...brief, product: "CUSTOM", width: 3200, height: 2400, depth: 100, desktop: 0, drawers: 0, shelves: 0, trays: 0, led: false, verified: true };
+  await go("brief/" + id, { version: 0, brief: b });
+  let y = await go("project/" + id);
+  const { estimateDefaults } = await import("../dist/engines.mjs");
+  const e = estimateDefaults(y.rates);
+  e.sections.push({
+    name: "Battened wall",
+    lines: [
+      { type: "allowance", name: "Electrician", cost: 400, markup: 10 },
+      { type: "allowance", name: "LED strip", cost: 200, markup: 0, optional: true },
+      { type: "allowance", name: "Paint <b>", cost: 100, markup: 0, optional: true },
+    ],
+  });
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
+  await assert.rejects(go("design/" + id, { version: 1, model: { ...e, imageData: "data:image/svg+xml;base64,PHN2Zz4=" } }), /JPG, PNG or WebP/);
+  await go("design/" + id, { version: 1, model: { ...e, imageData: png, imageName: "render<1>.png" } });
+  y = await go("project/" + id);
+  assert.equal(y.design.image.type, "image/png");
+  assert.equal(y.design.image.name, "render_1_.png");
+  assert.equal(y.design.imageData, undefined, "the image is stored once, not in the design");
+  await go("draft/" + id, { version: 2 });
+  const R1 = id + "-R1";
+  y = await go("project/" + id);
+  await assert.rejects(go("share/" + id + "/" + id + "-R9", { version: y.version }), /Choose a revision/);
+  const { url } = await go("share/" + id + "/" + R1, { version: y.version });
+  assert.match(url, new RegExp("^" + origin + "/q/[0-9a-f]{64}$"));
+  assert.equal((await go("share/" + id + "/" + R1, { version: y.version })).url, url, "one live link per revision");
+  const path = new URL(url).pathname;
+  // The page: scope, options escaped, image, test banner; no Studio data.
+  let page = await (await client(store, path, "GET")).text();
+  assert.match(page, /Test quotation/);
+  assert.match(page, /Battened wall/);
+  assert.match(page, /LED strip/);
+  assert.match(page, /Paint &#60;b&#62;/);
+  assert.match(page, new RegExp('<img src="' + path + '/image"'));
+  assert.doesNotMatch(page, /gross margin|contingency|overhead|hours/i);
+  const img = await client(store, path + "/image", "GET");
+  assert.equal(img.headers.get("Content-Type"), "image/png");
+  assert.equal(new Uint8Array(await img.arrayBuffer())[1], 0x50);
+  assert.match(await (await client(store, path + "/pdf", "GET")).text(), /^%PDF/);
+  // Accept with the LED option.
+  await assert.rejects(client(store, path + "/accept", "POST", { name: "A", agree: true, options: [] }), /full name/);
+  await assert.rejects(client(store, path + "/accept", "POST", { name: "Alex Client", agree: true, options: [5] }), /options/);
+  await assert.rejects(client(store, path + "/accept", "POST", { name: "Alex Client", agree: false, options: [0] }), /tick/);
+  assert.ok((await client(store, path + "/accept", "POST", { name: "Alex Client", agree: true, options: [0] })).ok);
+  await assert.rejects(client(store, path + "/accept", "POST", { name: "Someone Else", agree: true, options: [] }), /already been accepted/);
+  page = await (await client(store, path, "GET")).text();
+  assert.match(page, /Thank you, Alex Client/);
+  assert.doesNotMatch(page, /id="accept"/);
+  y = await go("project/" + id);
+  const reply = y.shares[0].response;
+  const led = y.design.cost.options[0];
+  assert.equal(reply.options[0].name, "LED strip");
+  assert.equal(reply.amount, Math.round((y.design.cost.price + led.price) * 100) / 100);
+  // Include the chosen option: it becomes a standard line, Paint stays optional.
+  await go("apply/" + id + "/" + R1, { version: y.version, confirm: R1 });
+  y = await go("project/" + id);
+  const wall = y.design.sections.find((s) => s.name === "Battened wall").lines;
+  assert.equal(wall[1].optional, undefined);
+  assert.equal(wall[2].optional, true);
+  assert.equal(Math.round(y.design.cost.price * 100) / 100, reply.amount, "the new estimate is what the client accepted");
+  assert.equal(y.design.image.type, "image/png", "the image carries through");
+  await assert.rejects(go("apply/" + id + "/" + R1, { version: y.version, confirm: R1 }), /estimate changed/);
+  // A new revision replaces the old link's page.
+  await go("draft/" + id, { version: y.version });
+  page = await (await client(store, path, "GET")).text();
+  assert.match(page, /replaced by a newer one/);
+  y = await go("project/" + id);
+  await assert.rejects(go("share/" + id + "/" + R1, { version: y.version }), /newer revision/);
+  const second = new URL((await go("share/" + id + "/" + id + "-R2", { version: y.version })).url).pathname;
+  assert.notEqual(second, path);
+  await go("unshare/" + id + "/" + id + "-R2", { version: y.version });
+  const off = await client(store, second, "GET");
+  assert.equal(off.status, 404);
+  assert.match(await off.text(), /turned off/);
+  assert.equal((await client(store, "/q/" + "0".repeat(64), "GET")).status, 404);
+});
+
+test("client links: drafts of real jobs are not shared; public routes are narrow", async () => {
+  const { sheets, go } = fixture();
+  const K = "K-0007";
+  sheets.Jobs.push([K, "", "Real Client", "", "", "", "", "Consultation"]);
+  await go("configure/" + K, { version: 0, brief: { ...brief, verified: true }, tune: {} });
+  await go("draft/" + K, { version: 1 });
+  await assert.rejects(go("share/" + K + "/" + K + "-R1", { version: 1 }), /issue this revision/);
+  // The worker sends only /q/<64 hex>[/pdf|/image|/accept] past Access.
+  const seen = [];
+  const env = { STUDIO: { idFromName: () => 1, get: () => ({ fetch: async (r) => (seen.push(r.method + " " + new URL(r.url).pathname), new Response("ok")) }) } };
+  const t = "a".repeat(64);
+  assert.equal((await worker.fetch(new Request(origin + "/q/" + t), env)).status, 200);
+  assert.equal((await worker.fetch(new Request(origin + "/q/" + t + "/accept", { method: "POST", headers: { origin, "content-type": "application/json" }, body: "{}" }), env)).status, 200);
+  assert.equal((await worker.fetch(new Request(origin + "/q/" + t + "/accept", { method: "POST", headers: { origin: "https://evil.example", "content-type": "application/json" }, body: "{}" }), env)).status, 403);
+  assert.equal((await worker.fetch(new Request(origin + "/q/" + t + "/accept", { method: "POST", headers: { origin, "content-type": "application/json" }, body: "x".repeat(5000) }), env)).status, 413);
+  assert.equal((await worker.fetch(new Request(origin + "/q/" + t, { method: "POST", headers: { origin, "content-type": "application/json" }, body: "{}" }), env)).status, 403);
+  for (const p of ["/q/" + t.slice(1), "/q/" + t + "/x", "/q/" + t.toUpperCase(), "/q/"])
+    assert.equal((await worker.fetch(new Request(origin + p), env)).status, 403, p);
+  assert.deepEqual(seen, ["GET /q/" + t, "POST /q/" + t + "/accept"]);
+});
+
 test("custom design without a DXF gets Studio's nested sheet layout", async () => {
   const { sheets, go } = fixture();
   const K = "K-0005";

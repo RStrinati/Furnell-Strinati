@@ -21,7 +21,13 @@ export function records(storage) {
   // Uploaded files (customer DXFs), stored once by SHA-256 so a frozen
   // quotation keeps pointing at exactly the file it was priced with.
   sql.exec("CREATE TABLE IF NOT EXISTS file (hash TEXT PRIMARY KEY, name TEXT NOT NULL, body TEXT NOT NULL, at TEXT NOT NULL)");
+  // Client links: one unguessable token per quotation revision, which a
+  // founder turns on or off. The client's online response is kept with it.
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS share (token TEXT PRIMARY KEY, id TEXT NOT NULL, ref TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, test INTEGER NOT NULL DEFAULT 0, revoked TEXT, response TEXT)",
+  );
   const text = (v) => (v == null || v === "" ? null : String(v));
+  const shareRow = (r) => r && { ...r, response: r.response ? JSON.parse(r.response) : null };
   const asRow = (p) => p && [p.id, p.version, p.brief ?? "", p.design ?? "", p.updated ?? "", p.flow ?? ""];
   const one = (id) => rows("SELECT * FROM project WHERE id = ?", id)[0];
   const sized = (...cells) =>
@@ -96,10 +102,30 @@ export function records(storage) {
       };
     },
     putFile(hash, name, body) {
-      check(body.length <= FILE_LIMIT, "DXF too large (1.9 MB at most)", 413);
+      check(body.length <= FILE_LIMIT, "File too large (1.9 MB at most)", 413);
       sql.exec("INSERT OR IGNORE INTO file (hash, name, body, at) VALUES (?, ?, ?, ?)", hash, name, body, new Date().toISOString());
     },
     file: (hash) => rows("SELECT name, body FROM file WHERE hash = ?", hash)[0] || null,
+    quote: (ref) => {
+      const [r] = rows("SELECT cells FROM quote WHERE ref = ?", ref);
+      return r ? JSON.parse(r.cells) : null;
+    },
+    // The live link for a revision, creating one if needed.
+    share(id, ref, by, test = false) {
+      const [live] = rows("SELECT * FROM share WHERE ref = ? AND revoked IS NULL", ref);
+      if (live) return shareRow(live);
+      const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      sql.exec("INSERT INTO share (token, id, ref, at, by, test) VALUES (?, ?, ?, ?, ?, ?)", token, id, ref, new Date().toISOString(), by, test ? 1 : 0);
+      return shareRow(rows("SELECT * FROM share WHERE token = ?", token)[0]);
+    },
+    unshare(ref) {
+      sql.exec("UPDATE share SET revoked = ? WHERE ref = ? AND revoked IS NULL", new Date().toISOString(), ref);
+    },
+    shared: (token) => shareRow(rows("SELECT * FROM share WHERE token = ?", token)[0]),
+    shares: (id) => rows("SELECT * FROM share WHERE id = ? ORDER BY at", id).map(shareRow),
+    respond(token, response) {
+      sql.exec("UPDATE share SET response = ? WHERE token = ? AND response IS NULL", JSON.stringify(response), token);
+    },
     mirrored(id, refs) {
       sql.exec("UPDATE project SET mirrored = 1, stage = NULL WHERE id = ?", id);
       for (const ref of refs) sql.exec("UPDATE quote SET mirrored = 1 WHERE ref = ?", ref);

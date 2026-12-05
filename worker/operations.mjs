@@ -1,4 +1,4 @@
-import { check } from "./auth.mjs";
+import { check, origin } from "./auth.mjs";
 import {
   intake,
   validate,
@@ -249,7 +249,7 @@ export async function operations(api, store, e, path, d, email) {
     check(version === d.version, "Project changed. Reopen before saving.", 409);
   check(
     !flow.steps.accept ||
-      !["brief", "design", "draft", "issue", "configure"].includes(action),
+      !["brief", "design", "draft", "issue", "configure", "apply"].includes(action),
     "Accepted on " +
       flow.accepted?.ref +
       ". The brief, design and quotation are locked; add a variation in section 06 for any change.",
@@ -271,6 +271,41 @@ export async function operations(api, store, e, path, d, email) {
   if (action === "paid") {
     check(/^K-\d+-I\d+$/.test(ref || ""), "Choose an invoice");
     return saveFlow(pay(flow, ref, d, email));
+  }
+  // Client links: one per revision. Issued revisions only, except on test
+  // projects. The link is shown in Studio for a founder to send.
+  if (action === "share" || action === "unshare") {
+    check(/^K-\d+-R\d+$/.test(ref || "") && previous, "Choose a revision");
+    if (action === "unshare") {
+      db.unshare(ref);
+      return { ok: true };
+    }
+    check(previous[5] === "Issued" || isTest(job), "Approve and issue this revision before sending it to the client", 409);
+    check(!history.some((r) => Number(r[1]) > Number(previous[1]) && (r[5] === "Issued" || isTest(job))), "A newer revision exists. Share that one.", 409);
+    const s = db.share(id, ref, email, isTest(job));
+    return { url: origin + "/q/" + s.token };
+  }
+  // Include the options a client ticked online: they become ordinary lines in
+  // the working estimate, ready for a new revision.
+  if (action === "apply") {
+    check(/^K-\d+-R\d+$/.test(ref || "") && previous, "Choose a revision");
+    const response = db.shares(id).filter((s) => s.ref === ref && s.response).at(-1)?.response;
+    check(response?.options?.length, "The client did not choose any options", 409);
+    check(design?.kind === "estimate", "Options are set up for custom estimates", 409);
+    const snap = snapshot(ref);
+    check(
+      equal({ p: snap.design.p, sections: snap.design.sections, rows: snap.design.rows }, { p: design.p, sections: design.sections, rows: design.rows }),
+      "The estimate changed after " + ref + ". Include the options by hand in Design.",
+      409,
+    );
+    const next = structuredClone(design);
+    for (const o of response.options) {
+      const l = next.sections[o.line[0]]?.lines[o.line[1]];
+      check(l?.optional, "Option " + o.name + " no longer matches the estimate", 409);
+      delete l.optional;
+    }
+    const model = importStudy(brief, next, (await getRates()).stockRows);
+    return save(brief, model, "Design");
   }
   // Variations after acceptance: priced with the accepted quotation's
   // contingency and margin and the current price list.
@@ -390,6 +425,13 @@ export async function operations(api, store, e, path, d, email) {
   if (action === "project")
     return {
       ...info,
+      shares: db.shares(id).map((s) => ({
+        ref: s.ref,
+        at: s.at,
+        url: s.revoked ? null : origin + "/q/" + s.token,
+        revoked: s.revoked,
+        response: s.response,
+      })),
       rates,
       quick,
       csv: csv(stockRows),
@@ -417,7 +459,23 @@ export async function operations(api, store, e, path, d, email) {
         db.putFile(hash, name, m.dxfText);
         dxf = { hash, name, size: m.dxfText.length };
       } else if (dxf) check(db.file(dxf.hash), "DXF missing. Upload it again.");
-      model = importStudy(brief, { kind: m.kind, source: m.source, rows: m.rows, p: m.p, sections: m.sections, dxf }, stockRows);
+      // A picture of the design for the client page (a render or photo),
+      // sent once as a data URL and kept by its SHA-256 like the DXF.
+      let image = m.image || null;
+      if (m.imageData === null) image = null;
+      else if (typeof m.imageData === "string") {
+        const head = /^data:(image\/(?:jpeg|png|webp));base64,/.exec(m.imageData),
+          type = head?.[1];
+        check(
+          type && m.imageData.length <= 1_900_000 && /^[A-Za-z0-9+/]+=*$/.test(m.imageData.slice(head[0].length)),
+          "Choose a JPG, PNG or WebP image of 1.4 MB at most",
+        );
+        const hash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m.imageData))),
+          name = String(m.imageName || "design").replace(/[^\w .()-]/g, "_").slice(0, 200);
+        db.putFile(hash, name, m.imageData);
+        image = { hash, name, type, size: m.imageData.length };
+      } else if (image) check(db.file(image.hash), "Design image missing. Upload it again.");
+      model = importStudy(brief, { kind: m.kind, source: m.source, rows: m.rows, p: m.p, sections: m.sections, dxf, image }, stockRows);
     } else {
       check(
         Array.isArray(d.model?.state?.cabinets) &&

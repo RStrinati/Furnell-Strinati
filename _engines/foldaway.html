@@ -211,8 +211,8 @@ function linePrice(l,rates){
 // e: estimate design; m: nested cut list (importBuild) or null.
 function estimateCost(e,m,rates){
  const p=e.p,k=(1+p.risk/100)/(1-p.margin/100),items=[],options=[],r2=v=>Math.round(v*100)/100;let sample=false;
- const add=(it,section,optional)=>{if(!it.ok)sample=true;delete it.ok;if(!it.qty&&!it.amount)return;
-  if(optional)options.push({...it,section,price:r2(it.amount*k)});else items.push({...it,section})};
+ const add=(it,section,optional,at)=>{if(!it.ok)sample=true;delete it.ok;if(!it.qty&&!it.amount)return;
+  if(optional)options.push({...it,section,price:r2(it.amount*k),line:at});else items.push({...it,section})};
  if(m&&m.parts.length){
   for(const t of [...new Set(m.sheets.map(s=>s.t))].sort((a,b)=>b-a)){
    const code='PLY'+String(t).padStart(2,'0'),r=rates.get(code);
@@ -220,7 +220,7 @@ function estimateCost(e,m,rates){
    if(r.h!==t||r.l!==p.sheetL||r.w!==p.sheetW)throw Error('Match '+code+' dimensions to the selected stock.');
    add({...linePrice({type:'item',code,qty:m.sheets.filter(s=>s.t===t).length},rates)},'CNC panels')}
   add(linePrice({type:'item',code:'CUT',qty:1},rates),'CNC panels')}
- for(const s of e.sections)for(const l of s.lines)add(linePrice(l,rates),s.name,!!l.optional);
+ e.sections.forEach((s,si)=>s.lines.forEach((l,li)=>add(linePrice(l,rates),s.name,!!l.optional,[si,li])));
  add(linePrice({type:'item',code:'OVERHEAD',qty:1},rates),'');
  const base=items.reduce((a,b)=>a+b.amount,0),overhead=items.filter(i=>!i.section).reduce((a,b)=>a+b.amount,0),loaded=base*(1+p.risk/100),price=loaded/(1-p.margin/100);
  // Section prices for the quotation: overhead shared in proportion to each section's cost.

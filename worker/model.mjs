@@ -140,6 +140,15 @@ export function importStudy(b, d0, stock) {
         Number.isInteger(d.dxf.size)),
     "Check the DXF",
   );
+  check(
+    d.image == null ||
+      (/^[0-9a-f]{64}$/.test(d.image.hash) &&
+        typeof d.image.name === "string" &&
+        d.image.name.length <= 200 &&
+        /^image\/(jpeg|png|webp)$/.test(d.image.type) &&
+        Number.isInteger(d.image.size)),
+    "Check the design image",
+  );
   check(c && typeof c === "object", "Invalid design");
   for (const k of ["sheetL", "sheetW", "kerf", "trim", "risk", "margin"])
     check(inRange(c[k], range(k)), "Check " + fields.find((f) => f[0] === k)[1]);
@@ -165,6 +174,8 @@ export function importStudy(b, d0, stock) {
     source: d.source ?? "",
     rows: clean,
     dxf: d.dxf ? { hash: d.dxf.hash, name: d.dxf.name, size: d.dxf.size } : null,
+    // Only present when attached, so earlier quotations compare unchanged.
+    ...(d.image ? { image: { hash: d.image.hash, name: d.image.name, type: d.image.type, size: d.image.size } } : {}),
     p,
     sections,
     panels: m ? m.parts.length : 0,

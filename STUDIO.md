@@ -3,7 +3,7 @@
 The public GitHub Pages site stays at the repository root. Legacy studio pages redirect to the protected workers.dev root without forwarding query strings. Keep this branch separate from main until the Worker is connected and verified. The source repository is not a secret store.
 
 1. With Node 24, run `node build.mjs` and `node --test test/studio.test.mjs`. The build extracts the existing pricing and nesting logic from _engines and assembles the private assets in dist.
-2. Sign into Wrangler 4. Check the account, current production version and bindings, Access AUD and issuer, and confirm GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET exist. Preserve existing secrets. Require Access on every path including the callback. Confirm the existing deployment has no conflicting migrations or other routes before deploying.
+2. Sign into Wrangler 4. Check the account, current production version and bindings, Access AUD and issuer, and confirm GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET exist. Preserve existing secrets. Require Access on every path including the callback, except client quotation links: add a second Access application for the same hostname with path `/q/` and a single **Bypass** policy (include Everyone). The Worker serves only `/q/<64-hex token>` and its `/pdf`, `/image` and `/accept` under it; any other path still needs a founder sign-in. Confirm the existing deployment has no conflicting migrations or other routes before deploying.
 3. Run wrangler deploy --dry-run then wrangler deploy. The SQLite Durable Object serialises writes and encrypts the refresh token using a key derived from the OAuth secret. Reconnect after secret rotation. No service account key is used.
 4. Sign into Access as the designated Google owner and choose Connect Google. Enable Sheets, Calendar and Drive APIs. Authorise offline access. The app reads fixed workbooks, creates private Drive files with drive.file and never overwrites the master. No guests or external sending. Draft PDFs are also available through authenticated Studio routes.
 5. Verify K-0001 against the existing appointment and draft. Do not book another event or issue the test quote. Confirm the second founder can open the same design. Verify anonymous and non-founder denial before switching the public legacy links.
@@ -23,6 +23,15 @@ For one-off design and install work. Choose **Custom** as the product in the bri
 ### Variations
 
 After acceptance the brief, design and quotation stay locked. Changes go in section 06 as **variations**: a description and lines (items or allowances; a negative quantity or cost is a credit), priced with the accepted quotation's contingency and margin and the current price list, with no second overhead. Each has a PDF for the client to sign (`/api/variation/K-xxxx/K-xxxx-Vn`). Record the approval with a note of how the client agreed, or withdraw it. Approved variations are added to the balance invoice; once the balance has been issued, an approved variation gets its own invoice (a credit if negative). Installed and Complete are blocked while a variation awaits a decision.
+
+### Client quotation link
+
+Each revision can have a link for the client: open the project, then **Make client link** next to the revision and send the link yourself (Studio sends nothing). Only an issued revision can be shared, and only the newest one; on the test project drafts can be shared too, marked as a test.
+
+- The page shows the quoted design (F/S 02: drawn from the frozen layout, open, closed and the worktop plan; custom: the image attached under **Design image for the client**, such as a SketchUp or Enscape render), what is included by section, the options as tick boxes with a live total, the validity date and the PDF. It never shows costs, hours, contingency or margin.
+- The client accepts with their name and a tick box, once. Studio shows the response by the revision. It does not record the acceptance: check it, then record it in Delivery. If they chose options, use **Include chosen options in the estimate** (custom jobs, while the estimate is unchanged since that revision), then prepare and issue a new revision and record the acceptance against it.
+- The link stops working when you choose **Turn off link**, when a newer revision is issued, or (for accepting) when the quotation expires.
+- Design images: JPG, PNG or WebP up to 1.4 MB, stored once in Studio like the DXF.
 
 ### Cut list and DXF
 
