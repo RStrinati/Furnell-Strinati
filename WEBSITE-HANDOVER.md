@@ -1,6 +1,6 @@
 # Public website: Foldaway Office handover
 
-Branch `site/foldaway-office`. Not deployed: GitHub Pages publishes `main`, so this only goes live when the pull request is merged.
+Branch `site/foldaway-office`, merged to `main` and published by GitHub Pages on 6 December 2026 at the owner's request.
 
 ## What changed
 
@@ -29,11 +29,30 @@ Branch `site/foldaway-office`. Not deployed: GitHub Pages publishes `main`, so t
 - **A real form submission end to end.** It would create a live enquiry in the operations sheet. Submit one yourself after merging, for example from the "Desk with storage" choice. Then check that it appears once in Jobs after the hourly reconciliation, and that its comments show the selections.
 - **Successful submissions in analytics.** Google Forms does not tell the website when a form is sent, so count submissions from Form Responses 1 or Studio Jobs.
 
+## Placeholders now live (replace when confirmed)
+
+The owner approved publishing provisional values on 6 December 2026. Each one is a `<span class="tbc" data-placeholder="…">` in `foldaway-office.html`, so `grep data-placeholder` finds them all. The test suite fails if a price or a size in mm appears anywhere else.
+
+| data-placeholder | Shown | Source of the placeholder |
+|---|---|---|
+| price-desk (twice) | From $2,800 | Placeholder, not costed |
+| price-storage | From $4,500 | Placeholder, not costed |
+| price-wall | From $7,500 | Placeholder, not costed |
+| width | 1600 to 2800 mm | Studio's workdesk brief limits |
+| height | up to 2300 mm | Studio's brief limit |
+| closed-depth | about 400 mm | Studio's default depth |
+| open-depth | about 600 mm | Placeholder |
+| desk-height | about 730 mm | Typical desk height, not measured |
+| clearance | about 1100 mm | Placeholder |
+| photo, video | "Photo/Film coming soon" slots | Replace the slot's inner `div` with the `<img>` or `<video>` |
+
+The page says the prices are provisional guides and that the written quotation is the price.
+
 ## Missing business inputs
 
-1. **Measured dimensions**: closed depth, open depth, desktop height and depth, knee clearance and swing clearance, from a measured drawing of the built unit. The site deliberately states no dimensions.
+1. **Measured dimensions** to replace the placeholders above: closed depth, open depth, desktop height, knee clearance and swing clearance, from a measured drawing of the built unit.
 2. **A closed photograph matched to the open one**, from the same position. **Movement footage**: Drive `Marketing assets / Video / Desk` holds nine clips, for example `VID-20260720-WA0009.mp4`. Approve one for the site, and say whether people or the home are identifiable.
-3. **Approved costing** for a base configuration and each option. Also the **tax position** (Studio is set to not GST-registered; confirm before stating it publicly). Until then the site gives no prices.
+3. **Approved costing** to replace the placeholder guide prices. Also the **tax position** (Studio is set to not GST-registered; confirm before stating it publicly).
 4. **Included vs optional**: confirm the lists on the product page. Lighting and the printer shelf are shown as optional.
 5. **Supplier finish references and photos of real boards**, edge detail, and care instructions. The palette is still labelled illustrative.
 6. **Case-study facts**: suburb, year, the brief, and whether the clients agree to be named. **Testimonials** only when supplied and approved.
@@ -41,4 +60,4 @@ Branch `site/foldaway-office`. Not deployed: GitHub Pages publishes `main`, so t
 8. **Warranty, lead times and service area.** None are stated on the site.
 9. **Google Form settings**: it told a signed-in browser "You've already responded", so "Limit to 1 response" may be on. That forces visitors to sign in to Google and blocks repeat enquiries; turn it off in Settings → Responses. Consider adding a question for the product, so it doesn't rely on Comments.
 10. **Analytics provider**: choose one (Plausible suits a no-cookie policy) and add its snippet. The events are ready.
-11. **Custom domain**: the public address is `rstrinati.github.io/Furnell-Strinati/`. Canonical tags use it; change them if a domain is added.
+11. **Custom domain**: planned once the business is formalised. Until then the address is `rstrinati.github.io/Furnell-Strinati/`. When the domain arrives, add a `CNAME` file and the DNS records, then update the canonical and `og:url` tags in both pages.

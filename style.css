@@ -88,3 +88,10 @@ img,svg{max-width:100%}
 @media(max-width:650px){.hero-copy .text-link{margin:0 0 0 20px}.section-heading>p{margin-top:0}.fold-demo{margin-top:20px}}
 @media(prefers-reduced-motion:reduce){.fold-demo .flap{transition:none}.foldaway-gallery{scroll-behavior:auto}}@media(max-width:820px){.menu{display:block}nav{display:none;position:absolute;left:0;right:0;top:100%;padding:20px 6%;background:var(--paper);border-bottom:1px solid var(--line);font-size:15px}nav.open{display:flex;align-items:start;flex-direction:column;gap:16px}}
 @media(max-width:900px){.section-heading{display:block}.section-heading>p{margin-top:0}}.fold-controls .range-label{flex-basis:100%}
+/* fs5: provisional values and photo slots */
+.guide{margin:10px 0 0;font-size:15px}.guide .tbc{font-size:21px;font-weight:700}
+.tbc{white-space:nowrap}
+.photo-slots{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:28px}
+.photo-slot{margin:0}.photo-slot>div{aspect-ratio:4/3;display:grid;place-items:center;background:#E8E5DD;border:1px dashed #6d6e69;color:#242522;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.photo-slot figcaption{font-size:14px;margin-top:8px}
+@media(max-width:620px){.photo-slots{grid-template-columns:1fr}}

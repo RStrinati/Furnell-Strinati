@@ -64,8 +64,11 @@ for (const [name, html] of Object.entries(pages)) {
     }
   });
 
-  test(`${name}: no prices, internal tools or Studio links`, () => {
-    assert.doesNotMatch(html, /\$\s?\d|\bAUD\b|\d+\s?%/, "no figures that read as prices");
+  test(`${name}: prices and sizes appear only as marked provisional values; no internal tools or Studio links`, () => {
+    const outside = html.replace(/<span class="tbc" data-placeholder="[a-z-]+">[^<]*<\/span>/g, "");
+    assert.doesNotMatch(outside, /\$\s?\d|\bAUD\b|\d+\s?%/, "a price figure outside a data-placeholder span");
+    assert.doesNotMatch(outside, /\d\s?mm\b/, "a dimension outside a data-placeholder span");
+    if (/data-placeholder="price/.test(html)) assert.match(html, /Provisional guide prices/, "provisional prices must say so");
     assert.doesNotMatch(html, /workers\.dev|\/studio\/|\/api\/|margin|overhead|labour rate/i);
     assert.doesNotMatch(html, /warrant|lead time|\d+\s?(weeks?|days?)\b/i, "no unapproved warranty or lead-time claims");
   });
