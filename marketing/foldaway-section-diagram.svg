@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300" width="1680" height="1200" role="img" aria-labelledby="t d">
+  <title id="t">Foldaway Office — side section, open</title>
+  <desc id="d">A cabinet fixed to the wall above the floor. Its desktop swings down from upright, closing the cabinet, to level, forming the desk. The dashed line shows the closed position and the arc it travels. Not to scale.</desc>
+  <style>
+    .wall,.floor{stroke:#242522;stroke-width:3}
+    .carcass{fill:#C5A47E;stroke:#242522;stroke-width:1.5}
+    .shelf{stroke:#242522;stroke-width:1.5}
+    .ghost,.arc,.dim{fill:none;stroke:#242522;stroke-width:1;stroke-dasharray:4 4}
+    .flap{fill:#805438}
+    .hinge{fill:#242522}
+    .label{font:12px "Helvetica Neue",Arial,sans-serif;fill:#242522}
+    .small{font:9px "Helvetica Neue",Arial,sans-serif;fill:#242522;letter-spacing:.08em}
+  </style>
+  <rect width="420" height="300" fill="#E8E5DD"/>
+  <line x1="60" y1="20" x2="60" y2="282" class="wall"/><line x1="20" y1="282" x2="400" y2="282" class="floor"/>
+  <text x="22" y="150" class="label" transform="rotate(-90 30 150)">Wall</text>
+  <rect x="60" y="54" width="70" height="132" class="carcass"/>
+  <line x1="60" y1="120" x2="126" y2="120" class="shelf"/>
+  <rect x="130" y="76" width="8" height="110" class="ghost"/>
+  <path d="M134 76 A110 110 0 0 1 244 186" class="arc"/>
+  <rect x="134" y="182" width="110" height="8" class="flap"/>
+  <circle cx="134" cy="186" r="3.5" class="hinge"/>
+  <text x="256" y="190" class="label">Desktop</text>
+  <text x="142" y="68" class="label">Closed</text>
+  <text x="150" y="250" class="label">Keep this floor area clear to open</text>
+  <path d="M140 236 H244" class="dim"/>
+  <text x="400" y="22" text-anchor="end" class="small">F/S FOLDAWAY OFFICE · SECTION, NOT TO SCALE</text>
+</svg>

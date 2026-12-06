@@ -7,7 +7,7 @@ Branch `site/foldaway-office`, merged to `main` and published by GitHub Pages on
 | Area | Before | Now |
 |---|---|---|
 | Homepage | "Made for the way you live" with general copy, an AI visualisation as the hero, CTA "See the installation" | Same headline, then a one-line explanation of the Foldaway Office. Primary CTA **Explore the Foldaway Office**, secondary Enquire. The hero is the real installation photo. Other services remain below. |
-| Product page | None (one homepage section with three photos) | `foldaway-office.html`: how it opens (interactive section diagram with Close/Open/slider and a static fallback), photos with captions, case study, configurations, included vs optional, sizing and suitability, cables and power, materials, price factors, the seven-step process, and the enquiry |
+| Product page | None (one homepage section with three photos) | `foldaway-office.html`: photos with closed-photo and film slots, configurations with provisional guide prices, what's included (collapsed), provisional sizes, a pre-enquiry checklist (collapsed), price factors, seven steps and the enquiry. Cut back for phones on 6 Dec 2026; step descriptions hide below 650 px. The section diagram was taken off the page and saved as artwork in `marketing/` and in Drive under Marketing assets / Images. |
 | Price | One FAQ line | "What affects the quote", by configuration, with no figures |
 | Enquiry | Plain Google Form link | Choices (configuration, finish, approximate wall size, equipment) are saved in the browser and prefilled into the existing form's Comments box. A "what happens next" panel follows. Without JavaScript the plain form link still works. |
 | Finishes | Palette not connected to anything | The palette choice carries into the enquiry. The physical-sample requirement is kept. |
@@ -21,7 +21,7 @@ Branch `site/foldaway-office`, merged to `main` and published by GitHub Pages on
   - It runs the generated enquiry through Studio's real `intake()`. The result is one job, classified "Custom workdesk", with the selections in its notes. A second run adds nothing.
   - It checks for no price figures, no Studio links, labels on every control, alt text and sizes on every image, AI images captioned, unique ids, and working anchors.
 - One existing Studio test ("daylight saving") fails on `main` too. This branch does not change it; the Studio branch already contains the fix.
-- In the browser at 320, 375, 660, 768 and 1280 px: no horizontal overflow. Selections survive a reload and carry between pages. A double click sends one `enquiry_start`. The open/close demonstration works. Gallery arrows wrap around. Keyboard focus is visible.
+- In the browser at 320, 375, 660, 768 and 1280 px: no horizontal overflow. Selections survive a reload and carry between pages. A double click sends one `enquiry_start`. Gallery arrows wrap around. Keyboard focus is visible.
 - Studio (`*.workers.dev`, including `/api/`) still redirects to Cloudflare Access. The public GitHub Pages site returns 200 logged out. The `studio/*.html` files on Pages are redirect stubs only.
 
 ## Not verified

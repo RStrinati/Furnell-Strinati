@@ -162,23 +162,6 @@ if (typeof document !== 'undefined') {
   if (saved.finish) showFinish(saved.finish, false);
   refreshEnquiryLinks();
 
-  // Open / close demonstration
-  const demo = document.querySelector('.fold-demo');
-  if (demo) {
-    const range = demo.querySelector('input[type=range]');
-    const label = demo.querySelector('.fold-state');
-    const set = (value) => {
-      range.value = value;
-      demo.style.setProperty('--open', value / 100);
-      label.textContent = value >= 100 ? 'Open: desktop down, ready to work' : value <= 0 ? 'Closed: desktop folded flat against the cabinet' : 'Opening';
-    };
-    demo.querySelector('.fold-controls').hidden = false;
-    demo.classList.add('interactive');
-    range.addEventListener('input', () => set(Number(range.value)));
-    demo.querySelectorAll('[data-fold]').forEach((b) => b.addEventListener('click', () => set(Number(b.dataset.fold))));
-    set(100);
-  }
-
   // Galleries: swipe (native scroll snap), buttons, arrow keys, Home/End.
   document.querySelectorAll('.foldaway-carousel').forEach((carousel) => {
     const gallery = carousel.querySelector('.foldaway-gallery');

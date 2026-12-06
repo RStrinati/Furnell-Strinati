@@ -4,8 +4,9 @@ Dependency-free static site for Furnell Strinati (F/S), design and joinery in Me
 
 - `index.html`: homepage. Introduces the Foldaway Office, then other joinery, finishes, process and enquiry.
 - `foldaway-office.html`: Foldaway Office product page and configuration enquiry.
-- `script.js`: menu, galleries, finish palette, open/close demonstration, saved enquiry choices that prefill the Google Form's Comments question, and privacy-safe events.
+- `script.js`: menu, galleries, finish palette, saved enquiry choices that prefill the Google Form's Comments question, and privacy-safe events.
 - `style.css`: the whole site's styles.
+- `marketing/`: marketing artwork, not published. Includes the Foldaway Office section diagram as SVG and PNG.
 - `assets/`: images. AI-generated images must stay captioned as such.
 
 Enquiries go to the existing Google Form. Studio's hourly reconciliation registers each response as one job. Do not put the words test, dummy, sample or testing in prefilled text: Studio skips those responses.

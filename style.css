@@ -36,21 +36,6 @@ img,svg{max-width:100%}
 .foldaway-gallery figcaption,.fold-demo figcaption,.concept figcaption{position:static;color:var(--ink);font-size:14px;line-height:1.5;padding:10px 0 0}
 .foldaway-gallery figcaption{padding:10px 16px 14px;background:var(--paper)}
 .section-heading>p .text-link{margin-left:6px}
-.fold-section{border-top:1px solid var(--line)}
-.fold-demo{margin:30px 0 0;max-width:720px}
-.fold-demo svg{display:block;width:100%;height:auto;background:#E8E5DD}
-.fold-demo .wall,.fold-demo .floor{stroke:var(--ink);stroke-width:3}
-.fold-demo .carcass{fill:#C5A47E;stroke:var(--ink);stroke-width:1.5}
-.fold-demo .shelf{stroke:var(--ink);stroke-width:1.5}
-.fold-demo .ghost,.fold-demo .arc,.fold-demo .dim{fill:none;stroke:var(--ink);stroke-width:1;stroke-dasharray:4 4}
-.fold-demo .flap rect{fill:#805438}
-.fold-demo .flap{transform-box:view-box;transform-origin:134px 186px;transform:rotate(calc(var(--open,1) * 90deg));transition:transform .6s ease}
-.fold-demo .hinge{fill:var(--ink)}
-.fold-demo .label{font-size:12px;fill:var(--ink);font-family:inherit}
-.fold-caption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px}
-.fold-controls:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:16px}
-.fold-controls button,.foldaway-controls button{min-height:44px;min-width:44px;padding:6px 16px;border:1px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer}
-.fold-controls button:hover{background:var(--ink);color:var(--paper)}
 .range-label{display:flex;align-items:center;gap:10px;margin:0;flex:1 1 200px}
 .range-label input{margin:0;padding:0;border:0;accent-color:#805438;flex:1;min-height:44px}
 .product-grid{display:grid;grid-template-columns:1fr 1.25fr;gap:50px 10%;border-top:1px solid var(--line)}
@@ -95,3 +80,10 @@ img,svg{max-width:100%}
 .photo-slot{margin:0}.photo-slot>div{aspect-ratio:4/3;display:grid;place-items:center;background:#E8E5DD;border:1px dashed #6d6e69;color:#242522;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
 .photo-slot figcaption{font-size:14px;margin-top:8px}
 @media(max-width:620px){.photo-slots{grid-template-columns:1fr}}
+
+/* fs6: shorter pages */
+.more{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}.more summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.more p,.more li{font-size:15px}.more ul{padding-left:1.1em;margin:6px 0 0}
+.spec{display:grid;grid-template-columns:max-content 1fr;column-gap:24px;align-self:start}.spec dt,.spec dd{border-top:1px solid var(--line);padding:12px 0;margin:0}
+.price>p{max-width:34em;align-self:end}
+.foldaway .photo-slots{margin-top:24px}
+@media(max-width:650px){.stages li span{display:none}.stages li{padding:8px 0}.cards article p:not(.guide){margin:4px 0}.section-heading>p{display:none}.section-heading>p:has(a){display:block}}
