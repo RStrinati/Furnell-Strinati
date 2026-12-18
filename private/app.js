@@ -436,7 +436,11 @@ function plan() {
         who: "Needs you",
         title: "Send " + sent.ref + " to the client",
         why: "Make a client link, then send it yourself. The client can accept online. Nothing is emailed.",
-        gates: [{ label: sent.ref + " issued", done: true, sub: sent.issued ? day(sent.issued) : "" }],
+        gates: [
+          x.test
+            ? { label: "Test job: the draft stands in for an issued quotation", done: true }
+            : { label: sent.ref + " issued", done: true, sub: sent.issued ? day(sent.issued) : "" },
+        ],
         primary: ["Make client link", () => change("share/" + x.id + "/" + sent.ref, {}, true)],
         second: recordAccept ? [["Accepted another way", () => record(accept)]] : [],
       };

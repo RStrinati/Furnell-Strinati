@@ -266,7 +266,7 @@ export async function operations(api, store, e, path, d, email) {
       !["brief", "design", "draft", "issue", "configure", "apply"].includes(action),
     "Accepted on " +
       flow.accepted?.ref +
-      ". The brief, design and quotation are locked; add a variation in section 06 for any change.",
+      ". The brief, design and quotation are locked; add a variation for any change.",
     409,
   );
   async function saveFlow(next) {
@@ -400,7 +400,16 @@ export async function operations(api, store, e, path, d, email) {
     phone: job[4],
     address: job[5],
     notes: job[16],
-    stage: phase(job[7]),
+    // Test jobs never change the Jobs stage, so show where the rehearsal has got to.
+    stage: isTest(job)
+      ? flow.stage
+        ? phase(flow.stage)
+        : db.shares(id).length || history.some((r) => r[5] === "Issued")
+          ? "Quote sent"
+          : brief && ["Enquiry", "Consultation"].includes(phase(job[7]))
+            ? "Quoting"
+            : phase(job[7])
+      : phase(job[7]),
     owner: job[8] || "",
     nextAction: job[9] || "",
     due: job[10] || "",
