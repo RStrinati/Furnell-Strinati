@@ -1,7 +1,23 @@
-import { check } from "./auth.mjs";
-import { intake, validate, initial, estimate, study, csv } from "./model.mjs";
+import { check, origin } from "./auth.mjs";
+import {
+  intake,
+  validate,
+  initial,
+  estimate,
+  study,
+  csv,
+  migrate,
+  importStudy,
+  variationCost,
+  cleanSections,
+} from "./model.mjs";
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 import { appointments, calendar } from "./calendar.mjs";
-import { archive, pdf, record } from "./quote.mjs";
+import { archive, pdf, record, invoicePdf, variationPdf } from "./quote.mjs";
+import { readFlow, advance, pay, status, addVariation, decideVariation, phase } from "./flow.mjs";
+import { workshop } from "./pack.mjs";
+import { records, fit } from "./records.mjs";
+import { receive, read as readBlob, ref as blobRef } from "./blobs.mjs";
 const [ops, template, supplier] = [
   "1DCrLZwavblZuQba5yQoMhd0CFi9jfevChevI9xV_S8Y",
   "1HOylPRAB-LZq8NdRonNVIzYhUSqrEMsLzWHCakPzXuA",
@@ -13,7 +29,7 @@ const ranges = [
   "Consultations!A1:I1000",
   "Schedule!A1:J1000",
   "Quotes!A1:P1000",
-  "'Studio Projects'!A1:E1000",
+  "'Studio Projects'!A1:F1000",
   "'Form Responses 1'!A1:F",
 ];
 const heads = [
@@ -62,7 +78,7 @@ export async function operations(api, store, e, path, d, email) {
     });
   const [, action, id, ref, extra] = path.split("/");
   check(
-    !extra && (!id || jobId.test(id)) && (!ref || /^K-\d+-R\d+$/.test(ref)),
+    !extra && (!id || jobId.test(id)) && (!ref || /^K-\d+-[RIV]\d+$/.test(ref) || (action === "file" && /^[0-9a-f]{64}$/.test(ref))),
   );
   if (id) {
     const pending = await store.get("pending:" + id);
@@ -72,13 +88,17 @@ export async function operations(api, store, e, path, d, email) {
     }
   }
   const all = await batch(ops, ranges);
-  all.forEach((r, i) =>
-    check(
-      r[0]?.slice(0, heads[i].split("|").length).join("|") === heads[i],
-      "Register headings changed. Check schema.",
-      409,
-    ),
+  // Jobs, consultations, schedule and form responses are read from the
+  // sheets. 'Quotes' and 'Studio Projects' are a mirror of Studio's own
+  // records: if their headings change, Studio keeps working and stops
+  // mirroring until they are put back.
+  const headed = all.map(
+    (r, i) => r[0]?.slice(0, heads[i].split("|").length).join("|") === heads[i],
   );
+  headed.forEach((ok, i) =>
+    check(ok || i === 3 || i === 4, "Register headings changed. Check schema.", 409),
+  );
+  const mirrorable = headed[3] && headed[4];
   const [jobs, consult, schedule, quotes, projects, forms] = all;
   const valid = jobs.filter((r) => jobId.test(r[0]));
   check(
@@ -102,23 +122,120 @@ export async function operations(api, store, e, path, d, email) {
     return valid.map((r) => ({
       id: r[0],
       client: r[2],
-      stage: r[7],
+      stage: phase(r[7]),
       owner: r[8],
+      next: r[9] || "",
+      due: r[10] || "",
+      suburb: r[5] || "",
       test: isTest(r),
     }));
   const job = valid.find((r) => r[0] === id);
   check(job, "Unknown job", 404);
-  const matches = projects.filter((r) => r[0] === id);
-  check(matches.length <= 1, "Duplicate project", 409);
-  const row = matches[0],
+  const index = jobs.indexOf(job) + 1;
+  const db = records(store);
+  if (!db.imported(id)) {
+    // First open since project records moved into Studio: copy them over.
+    check(mirrorable, "Register headings changed. Check schema.", 409);
+    const matches = projects.filter((r) => r[0] === id);
+    check(matches.length <= 1, "Duplicate project", 409);
+    db.adopt(
+      id,
+      matches[0],
+      quotes.filter((r) => r[2] === id && r[0]?.startsWith(id + "-R")),
+    );
+  }
+  // Bring the sheets up to date with Studio's records. Returns false if
+  // Google is unavailable; the next request tries again.
+  async function mirror() {
+    const { project, quotes: behind } = db.behind(id);
+    if (!project && !behind.length) return true;
+    if (!mirrorable) return false;
+    try {
+      const changes = [];
+      if (project) {
+        const n = projects.findIndex((r) => r[0] === id) + 1 || empty(projects);
+        projects[n - 1] = project.row;
+        changes.push(["'Studio Projects'!A" + n, project.row.map(fit)]);
+        if (project.row[5] && projects[0][5] !== "Workflow") {
+          changes.push(["'Studio Projects'!F1", ["Workflow"]]);
+          projects[0][5] = "Workflow";
+        }
+        if (project.stage && !isTest(job))
+          changes.push(["Jobs!H" + index, [project.stage]]);
+      }
+      for (const q of behind) {
+        const n = quotes.findIndex((r) => r[0] === q[0]) + 1 || empty(quotes);
+        quotes[n - 1] = q;
+        changes.push(["Quotes!A" + n, q.map(fit)]);
+      }
+      await write(changes);
+    } catch {
+      return false;
+    }
+    if (project?.stage && !isTest(job)) job[7] = project.stage;
+    db.mirrored(id, behind.map((q) => q[0]));
+    return true;
+  }
+  const synced = await mirror();
+  const done = async (result) =>
+    (await mirror())
+      ? result
+      : { ...result, warning: "Saved in Studio. The Google Sheets copy will catch up next time." };
+  const row = db.project(id),
     version = Number(row?.[1] || 0),
     brief = row?.[2] ? JSON.parse(row[2]) : null,
-    design = row?.[3] ? JSON.parse(row[3]) : null;
-  const history = quotes.filter(
-    (r) => r[2] === id && r[0]?.startsWith(id + "-R"),
-  );
-  check(!ref || ref.startsWith(id + "-R"), "Wrong job for revision", 403);
+    flow = readFlow(row?.[5]);
+  let design = row?.[3] ? JSON.parse(row[3]) : null;
+  if (design?.p && brief?.product === "FS02")
+    design = { ...design, p: migrate(design.p, brief) };
+  const history = db.quotes(id);
+  // Stored 3D models and drawings, for founders.
+  if (action === "file") {
+    const b = db.blob(ref),
+      body = b && readBlob(db, ref);
+    check(body, "File unavailable", 404);
+    return new Response(body, {
+      headers: { "Content-Type": b.type, "Content-Disposition": (b.type === "application/pdf" ? "inline" : "attachment") + '; filename="' + b.name + '"' },
+    });
+  }
+  check(!ref || ref.startsWith(id + "-"), "Wrong job for revision", 403);
   const previous = history.find((r) => r[0] === ref);
+  const snapshot = (r) => {
+    const q = history.find((x) => x[0] === r);
+    return q?.[13] ? JSON.parse(q[13]) : null;
+  };
+  const context = () => ({
+    test: isTest(job),
+    brief,
+    design,
+    history: history.map((r) => ({ ref: r[0], status: r[5] })),
+    snapshot,
+    equal,
+  });
+  if (action === "invoice") {
+    const v = flow.invoices.find((x) => x.no === ref);
+    check(v, "Invoice unavailable", 404);
+    return new Response(invoicePdf(v, snapshot(v.ref), isTest(job)), {
+      headers: { "Content-Type": "application/pdf" },
+    });
+  }
+  if (action === "variation") {
+    const v = (flow.variations || []).find((x) => x.no === ref);
+    check(v, "Variation unavailable", 404);
+    return new Response(variationPdf(v, snapshot(flow.accepted.ref), isTest(job)), {
+      headers: { "Content-Type": "application/pdf" },
+    });
+  }
+  if (["cnc", "parts", "guide", "saw", "order"].includes(action)) {
+    const snap = snapshot(ref);
+    check(snap, "Revision unavailable", 404);
+    return workshop(
+      action,
+      snap,
+      !!flow.steps.release && flow.accepted?.ref === ref,
+      db.file,
+    );
+  }
   if (["pdf", "estimate"].includes(action)) {
     check(previous && previous[13], "Revision unavailable", 404);
     const snap = JSON.parse(previous[13]);
@@ -134,7 +251,6 @@ export async function operations(api, store, e, path, d, email) {
       },
     );
   }
-  const index = jobs.indexOf(job) + 1;
   if (["book", "cancel", "move", "available"].includes(action)) {
     const change = async (changes) => {
       if (action === "book" && job[7] === "Enquiry")
@@ -145,27 +261,110 @@ export async function operations(api, store, e, path, d, email) {
   }
   if (action !== "project")
     check(version === d.version, "Project changed. Reopen before saving.", 409);
+  check(
+    !flow.steps.accept ||
+      !["brief", "design", "draft", "issue", "configure", "apply"].includes(action),
+    "Accepted on " +
+      flow.accepted?.ref +
+      ". The brief, design and quotation are locked; add a variation in section 06 for any change.",
+    409,
+  );
+  async function saveFlow(next) {
+    check(row, "Save a brief first");
+    db.saveProject(
+      id,
+      { version: version + 1, brief: row[2], design: row[3], flow: JSON.stringify(next) },
+      !isTest(job) && next.stage && next.stage !== job[7] ? next.stage : null,
+    );
+    return done({ version: version + 1 });
+  }
+  if (action === "progress") {
+    check(brief && design, "Save a design first");
+    return saveFlow(advance(flow, context(), d, email));
+  }
+  if (action === "paid") {
+    check(/^K-\d+-I\d+$/.test(ref || ""), "Choose an invoice");
+    return saveFlow(pay(flow, ref, d, email));
+  }
+  // A part of a 3D model or drawings upload. The design refers to it once complete.
+  if (action === "upload") return receive(db, d);
+  // Estimate templates are shared by every job; saved from an open project.
+  if (action === "template" || action === "untemplate") {
+    const name = String(d.name || "").trim();
+    check(name && name.length <= 60, "Name the template (up to 60 characters)");
+    if (action === "untemplate") db.dropTemplate(name);
+    else db.putTemplate(name, cleanSections(d.sections), email);
+    return { ok: true };
+  }
+  // Client links: one per revision. Issued revisions only, except on test
+  // projects. The link is shown in Studio for a founder to send.
+  if (action === "share" || action === "unshare") {
+    check(/^K-\d+-R\d+$/.test(ref || "") && previous, "Choose a revision");
+    if (action === "unshare") {
+      db.unshare(ref);
+      return { ok: true };
+    }
+    check(previous[5] === "Issued" || isTest(job), "Approve and issue this revision before sending it to the client", 409);
+    check(!history.some((r) => Number(r[1]) > Number(previous[1]) && (r[5] === "Issued" || isTest(job))), "A newer revision exists. Share that one.", 409);
+    const s = db.share(id, ref, email, isTest(job));
+    return { url: origin + "/q/" + s.token };
+  }
+  // Include the options a client ticked online: they become ordinary lines in
+  // the working estimate, ready for a new revision.
+  if (action === "apply") {
+    check(/^K-\d+-R\d+$/.test(ref || "") && previous, "Choose a revision");
+    const response = db.shares(id).filter((s) => s.ref === ref && s.response).at(-1)?.response;
+    check(response?.options?.length, "The client did not choose any options", 409);
+    check(design?.kind === "estimate", "Options are set up for custom estimates", 409);
+    const snap = snapshot(ref);
+    check(
+      equal({ p: snap.design.p, sections: snap.design.sections, rows: snap.design.rows }, { p: design.p, sections: design.sections, rows: design.rows }),
+      "The estimate changed after " + ref + ". Include the options by hand in Design.",
+      409,
+    );
+    const next = structuredClone(design);
+    for (const o of response.options) {
+      const l = next.sections[o.line[0]]?.lines[o.line[1]];
+      check(l?.optional, "Option " + o.name + " no longer matches the estimate", 409);
+      delete l.optional;
+    }
+    const model = importStudy(brief, next, (await getRates()).stockRows);
+    return save(brief, model, "Quoting");
+  }
+  // Variations after acceptance: priced with the accepted quotation's
+  // contingency and margin and the current price list.
+  if (action === "vary") {
+    check(flow.accepted, "Variations start after the quotation is accepted", 409);
+    const snap = snapshot(flow.accepted.ref);
+    check(Number.isFinite(snap?.design?.p?.margin), "Variations are set up for F/S 02 and custom jobs", 409);
+    const { stockRows } = await getRates(),
+      v = variationCost(d.lines, snap.design.p, stockRows);
+    return saveFlow(addVariation(flow, { ...v, id, title: d.title, gstRate: snap.rates.gst || 0 }, email));
+  }
+  if (action === "approve" || action === "withdraw") {
+    check(/^K-\d+-V\d+$/.test(ref || ""), "Choose a variation");
+    return saveFlow(decideVariation(flow, ref, d, email, snapshot(flow.accepted?.ref), action === "approve"));
+  }
   async function save(b, model, stage) {
-    const value = JSON.stringify(model);
-    check(value.length < 48000, "Design exceeds project cell capacity");
-    const changes = [
-      [
-        "'Studio Projects'!A" +
-          (row ? projects.indexOf(row) + 1 : empty(projects)),
-        [id, version + 1, JSON.stringify(b), value, new Date().toISOString()],
-      ],
-    ];
-    if (
+    db.saveProject(
+      id,
+      {
+        version: version + 1,
+        brief: JSON.stringify(b),
+        design: model == null ? null : JSON.stringify(model),
+        flow: row?.[5],
+      },
       !isTest(job) &&
-      ["Enquiry", "Consultation", "Design brief", "Design"].includes(job[7])
-    )
-      changes.push(["Jobs!H" + index, [stage]]);
-    await write(changes);
-    return { version: version + 1 };
+        ["Enquiry", "Consultation", "Quoting"].includes(phase(job[7]))
+        ? stage
+        : null,
+    );
+    return done({ version: version + 1 });
   }
   if (action === "brief") {
     validate(d.brief);
-    estimate(d.brief, (await getRates()).rates);
+    const priced = await getRates();
+    estimate(d.brief, priced.rates, priced.stockRows);
     if (equal(brief, d.brief)) return { version };
     if (
       design &&
@@ -182,13 +381,13 @@ export async function operations(api, store, e, path, d, email) {
         "material",
       ].every((k) => brief[k] === d.brief[k])
     )
-      return save(d.brief, design, "Design");
+      return save(d.brief, design, "Quoting");
     check(
       !design || d.reset === true,
       "Confirm resetting the working design",
       409,
     );
-    return save(d.brief, null, "Design brief");
+    return save(d.brief, null, "Quoting");
   }
   const info = {
     id,
@@ -201,13 +400,41 @@ export async function operations(api, store, e, path, d, email) {
     phone: job[4],
     address: job[5],
     notes: job[16],
-    stage: job[7],
-    history: history.map((r) => ({ ref: r[0], status: r[5], total: r[8] })),
+    stage: phase(job[7]),
+    owner: job[8] || "",
+    nextAction: job[9] || "",
+    due: job[10] || "",
+    received: job[1] || "",
+    history: history.map((r) => ({ ref: r[0], status: r[5], total: r[8], issued: r[4] || "" })),
+    synced,
   };
-  if (action === "project") info.events = await appointments(api, id, consult);
+  if (action === "project") {
+    info.events = await appointments(api, id, consult);
+    info.templates = db.templates();
+  }
+  // Call sheet: save the brief and the F/S 02 design in one step. The layout
+  // starts from the shared defaults; only the listed fine-tune values override.
+  if (action === "configure") {
+    const b = validate(d.brief);
+    check(b.product === "FS02", "The call sheet is set up for F/S 02");
+    const { rates: r, stockRows: s } = await getRates();
+    const p = initial(b, r),
+      tune = d.tune && typeof d.tune === "object" ? d.tune : {};
+    for (const k of ["left", "right", "centreH", "drop", "leaf", "depth", "cornerR", "notch", "grommets", "grommetD"])
+      // A bay left out of the layout stays at 0 mm.
+      if (tune[k] != null && !((k === "left" || k === "right") && p[k] === 0)) {
+        check(Number.isFinite(tune[k]), "Check " + k);
+        p[k] = tune[k];
+      }
+    p.centre = b.width - p.left - p.right;
+    const model = study(b, p, s);
+    if (equal(brief, b) && equal(design, model)) return { version };
+    return save(b, model, "Quoting");
+  }
   if (!brief) {
     check(action === "project", "Save a brief first");
-    return info;
+    const { rates: r, stockRows: s } = await getRates();
+    return { ...info, rates: r, csv: csv(s) };
   }
   async function getRates() {
     const [[rateTable], [stockRows]] = await Promise.all([
@@ -225,19 +452,64 @@ export async function operations(api, store, e, path, d, email) {
     return { rates, stockRows };
   }
   const { rates, stockRows } = await getRates();
-  const quick = estimate(brief, rates);
+  const quick = estimate(brief, rates, stockRows, design);
   if (action === "project")
     return {
       ...info,
+      shares: db.shares(id).map((s) => ({
+        ref: s.ref,
+        at: s.at,
+        url: s.revoked ? null : origin + "/q/" + s.token,
+        revoked: s.revoked,
+        response: s.response,
+      })),
       rates,
       quick,
       csv: csv(stockRows),
-      initial: initial(brief),
+      initial: initial(brief, rates),
+      flow: status(flow, context()),
     };
   if (action === "design") {
     let model;
     if (brief.product === "FS02") model = study(brief, d.model, stockRows);
-    else {
+    else if (brief.product === "CUSTOM") {
+      // Imported cut list, plus an optional DXF sent once as text and kept
+      // by its SHA-256, so frozen quotations point at the exact file.
+      const m = d.model && typeof d.model === "object" ? d.model : {};
+      let dxf = m.dxf || null;
+      if (typeof m.dxfText === "string") {
+        check(
+          m.dxfText.length <= 1_900_000 &&
+            /\bSECTION\b/.test(m.dxfText) &&
+            /\bENTITIES\b/.test(m.dxfText) &&
+            !m.dxfText.includes("\0"),
+          "Choose an ASCII DXF file of 1.9 MB at most",
+        );
+        const hash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m.dxfText))),
+          name = String(m.dxfName || "design.dxf").replace(/[^\w .()-]/g, "_").slice(0, 200);
+        db.putFile(hash, name, m.dxfText);
+        dxf = { hash, name, size: m.dxfText.length };
+      } else if (dxf) check(db.file(dxf.hash), "DXF missing. Upload it again.");
+      // A picture of the design for the client page (a render or photo),
+      // sent once as a data URL and kept by its SHA-256 like the DXF.
+      let image = m.image || null;
+      if (m.imageData === null) image = null;
+      else if (typeof m.imageData === "string") {
+        const head = /^data:(image\/(?:jpeg|png|webp));base64,/.exec(m.imageData),
+          type = head?.[1];
+        check(
+          type && m.imageData.length <= 1_900_000 && /^[A-Za-z0-9+/]+=*$/.test(m.imageData.slice(head[0].length)),
+          "Choose a JPG, PNG or WebP image of 1.4 MB at most",
+        );
+        const hash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m.imageData))),
+          name = String(m.imageName || "design").replace(/[^\w .()-]/g, "_").slice(0, 200);
+        db.putFile(hash, name, m.imageData);
+        image = { hash, name, type, size: m.imageData.length };
+      } else if (image) check(db.file(image.hash), "Design image missing. Upload it again.");
+      const model3d = blobRef(db, m.model3d, "model/gltf-binary"),
+        drawings = blobRef(db, m.drawings, "application/pdf");
+      model = importStudy(brief, { kind: m.kind, source: m.source, rows: m.rows, p: m.p, sections: m.sections, dxf, image, model3d, drawings }, stockRows);
+    } else {
       check(
         Array.isArray(d.model?.state?.cabinets) &&
           d.model.state.cabinets.length <= 40 &&
@@ -253,18 +525,18 @@ export async function operations(api, store, e, path, d, email) {
       model = d.model;
     }
     if (equal(design, model)) return { version };
-    return save(brief, model, "Design");
+    return save(brief, model, "Quoting");
   }
   check(design, "Save a design first");
-  const rev =
-    Math.max(
-      0,
-      ...quotes.filter((r) => r[2] === id).map((r) => Number(r[1]) || 0),
-    ) + 1;
+  const rev = Math.max(0, ...history.map((r) => Number(r[1]) || 0)) + 1;
   const fs =
-    brief.product === "FS02" ? study(brief, design.p, stockRows) : null;
+    brief.product === "FS02"
+      ? study(brief, design.p, stockRows)
+      : brief.product === "CUSTOM"
+        ? importStudy(brief, design, stockRows)
+        : null;
   const amount = fs ? +fs.cost.price.toFixed(2) : quick.target;
-  const snapshot = {
+  const snap = {
     id,
     rev,
     ref: id + "-R" + rev,
@@ -277,7 +549,7 @@ export async function operations(api, store, e, path, d, email) {
     amount,
     gst: +(amount * rates.gst).toFixed(2),
     cost: fs ? +fs.cost.loaded.toFixed(2) : quick.cost,
-    hours: fs ? fs.p.design + fs.p.shop + fs.p.install : "",
+    hours: fs ? (fs.kind === "estimate" ? fs.cost.hours : fs.p.design + fs.p.shop + fs.p.install) : "",
     sample: !fs || fs.cost.sample || rates.approved !== 1,
     date: new Date().toISOString().slice(0, 10),
   };
@@ -286,38 +558,32 @@ export async function operations(api, store, e, path, d, email) {
     if (last?.[5] === "Draft" && last[13]) {
       const old = JSON.parse(last[13]);
       if (
-        equal({ ...snapshot, rev: old.rev, ref: old.ref, date: old.date }, old)
+        equal({ ...snap, rev: old.rev, ref: old.ref, date: old.date }, old)
       )
         return { ref: old.ref };
     }
-    check(
-      !quotes.some((r) => r[0] === snapshot.ref) &&
-        JSON.stringify(snapshot).length < 48000,
-      "Review revision or snapshot size",
-      409,
-    );
-    const values = record(snapshot),
-      number = empty(quotes);
-    // Commit once, before attempting optional private Drive mirrors.
-    await write([["Quotes!A" + number, values]]);
+    check(!history.some((r) => r[0] === snap.ref), "Review revision", 409);
+    // Commit once, before attempting optional private Drive copies.
+    db.putQuote(record(snap));
+    const sheets = await mirror();
     try {
       const [estimateLink, pdfLink] = await Promise.all([
         archive(
           api,
-          snapshot.ref + ".json",
-          JSON.stringify(snapshot),
+          snap.ref + ".json",
+          JSON.stringify(snap),
           "application/json",
         ),
-        archive(api, snapshot.ref + ".pdf", pdf(snapshot), "application/pdf"),
+        archive(api, snap.ref + ".pdf", pdf(snap), "application/pdf"),
       ]);
-      await write([["Quotes!L" + number, [estimateLink, pdfLink]]]);
+      db.setQuote(snap.ref, { 11: estimateLink, 12: pdfLink });
     } catch {
       return {
-        ref: snapshot.ref,
+        ref: snap.ref,
         warning: "Draft saved in Studio. Drive mirror unavailable.",
       };
     }
-    return { ref: snapshot.ref };
+    return sheets ? done({ ref: snap.ref }) : { ref: snap.ref, warning: "Draft saved in Studio. The Google Sheets copy will catch up next time." };
   }
   if (action === "issue") {
     check(
@@ -326,15 +592,14 @@ export async function operations(api, store, e, path, d, email) {
         +previous[1] === rev - 1 &&
         d.confirm === ref &&
         !isTest(job) &&
-        brief.verified &&
-        !snapshot.sample &&
+        !snap.sample &&
         rates.identity === 1,
-      "Issue blocked. Check test status, approval, site, supplier rates and identity.",
+      "Issue blocked. Check test status, approval, supplier rates and identity.",
       403,
     );
     const old = JSON.parse(previous[13]);
     check(
-      equal({ ...snapshot, rev: old.rev, ref, date: old.date }, old),
+      equal({ ...snap, rev: old.rev, ref, date: old.date }, old),
       "Costs or design changed. Create a new revision.",
       409,
     );
@@ -344,19 +609,14 @@ export async function operations(api, store, e, path, d, email) {
       pdf(old, true),
       "application/pdf",
     );
-    await write([
-      [
-        "Quotes!E" + (quotes.indexOf(previous) + 1),
-        [new Date().toISOString(), "Issued"],
-      ],
-      ["Quotes!M" + (quotes.indexOf(previous) + 1), [url]],
-      ["Jobs!H" + index, ["Formal quotation"]],
-      [
-        "Quotes!N" + (quotes.indexOf(previous) + 1),
-        [JSON.stringify({ ...old, approvedBy: email })],
-      ],
-    ]);
-    return { ref };
+    db.setQuote(ref, {
+      4: new Date().toISOString(),
+      5: "Issued",
+      12: url,
+      13: JSON.stringify({ ...old, approvedBy: email }),
+    });
+    db.stage(id, "Quote sent");
+    return done({ ref });
   }
   check(false, "Unknown operation", 404);
 }
