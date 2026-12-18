@@ -393,8 +393,8 @@ async function save(quote) {
     saved = snapshot();
     if (quote) {
       dialog.close();
-      notice(ref + " drafted. Open the PDF in 05 Formal quotation. Nothing has been sent.");
-      $("formal").scrollIntoView({ block: "start" });
+      notice(ref + " drafted. Check the PDF, then approve and issue it from the next step. Nothing has been sent.");
+      $("nextCard").scrollIntoView({ block: "start" });
     } else update();
   } catch (e) {
     $("callMsg").textContent = e.message;

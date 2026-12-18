@@ -405,7 +405,7 @@ export async function operations(api, store, e, path, d, email) {
     nextAction: job[9] || "",
     due: job[10] || "",
     received: job[1] || "",
-    history: history.map((r) => ({ ref: r[0], status: r[5], total: r[8] })),
+    history: history.map((r) => ({ ref: r[0], status: r[5], total: r[8], issued: r[4] || "" })),
     synced,
   };
   if (action === "project") {

@@ -13,7 +13,6 @@
   <div id="notice" role="status">Loading projects…</div>
   <main>
     <aside>
-      <h1>Projects</h1>
       <input
         id="search"
         type="search"
@@ -23,116 +22,126 @@
         <option value="">All stages</option>
       </select>
       <div id="list"></div>
-      <button id="reload">Refresh register</button>
+      <button id="reload" class="q s">Refresh register</button>
       <a href="/auth/google" id="connect" hidden>Connect Google</a>
     </aside>
     <article id="project" hidden>
-      <small id="meta"></small>
-      <h1 id="name"></h1>
-      <p id="contact"></p>
-      <details>
-        <summary>Enquiry notes</summary>
-        <p id="notes"></p>
-      </details>
-      <section>
-        <h2>01 &nbsp; Consultation</h2>
-        <div id="events"></div>
-        <div class="grid">
-          <label
-            >Founder<select id="who">
-              <option>Rico</option>
-              <option>Patrick</option>
-            </select></label
-          ><label
-            >Melbourne time · 20 minutes<input id="time" type="datetime-local"
-          /></label>
+      <div class="top">
+        <div>
+          <small id="meta"></small>
+          <h1 id="name"></h1>
+          <div id="contact" class="facts"></div>
         </div>
-        <button id="check">Check availability</button>
-        <button id="book">Book consultation</button> <span id="free"></span>
-        <p>Private calendar entry. No invitations or notifications.</p>
-      </section>
-      <section id="briefSection">
-        <h2>02 &nbsp; Call sheet</h2>
-        <p id="callSummary">
-          On the phone: take sizes and add-ons with a live price, then save
-          and create the quote.
-        </p>
-        <button id="callOpen">Open call sheet</button>
-        <details id="briefDetails">
-          <summary>Brief form (entertainment unit, or edit fields directly)</summary>
-        <form id="brief" autocomplete="off">
-          <div class="grid" id="fields">
-            <label
-              >Product<select name="product">
-                <option value="FS02">F/S 02 · Folding workstation</option>
-                <option value="FS01">F/S 01 · Entertainment unit</option>
-                <option value="CUSTOM">Custom · estimate (sections, optional cut list + DXF)</option>
-              </select></label
-            ><label
-              >Layout (F/S 02)<select name="layout">
-                <option value="full">Full · shelving, desk, printer bay</option>
-                <option value="left">Desk + shelving (left)</option>
-                <option value="right">Desk + drawers &amp; printer (right)</option>
-                <option value="desk">Desk only</option>
-              </select></label
-            >
-          </div>
-          <label
-            >Consultation notes<textarea
-              name="notes"
-              maxlength="1200"
-            ></textarea>
-          </label>
-          <label
-            ><input type="checkbox" name="led" /> Integrated LED lighting</label
-          >
-          <label
-            ><input type="checkbox" name="verified" /> Site dimensions
-            verified</label
-          ><button id="saveBrief">Save brief</button
-          ><button class="secondary" id="estimateNext" type="submit">
-            Save &amp; review estimate →
-          </button>
-        </form>
-        </details>
-      </section>
-      <section id="tools">
-        <h2>03 &nbsp; Quick Quote</h2>
-        <h3 id="price"></h3>
-        <p id="basis"></p>
-        <button id="quick">Open Quick Quote</button>
-        <h2>04 &nbsp; Design</h2>
-        <p id="summary"></p>
-        <button id="design">Open design</button>
-        <h2 id="formal">05 &nbsp; Formal quotation</h2>
-        <p>
-          Save a design to prepare a draft. Approval records issue internally.
-          Nothing is emailed.
-        </p>
-        <button id="draft">Review quotation →</button>
-        <div id="revisions"></div>
-      </section>
-      <section id="delivery" hidden>
-        <h2>06 &nbsp; Acceptance, invoices &amp; fabrication</h2>
-        <ol id="steps"></ol>
-        <div id="nextStep"></div>
-        <p><b>Variations</b></p>
-        <div id="variations"></div>
-        <p><b>Invoices</b></p>
-        <div id="invoices"></div>
-        <p><b>Workshop pack</b></p>
-        <div id="pack"></div>
-        <p>
-          Records are internal. Nothing is emailed; send invoices and
-          instructions yourself.
-        </p>
-      </section>
+        <div class="val" id="value"></div>
+      </div>
+      <ol class="track" id="track" aria-label="Stage"></ol>
+      <section class="next" id="nextCard" aria-live="polite"></section>
+      <div class="cols">
+        <div>
+          <section class="box" id="tools">
+            <h3>The job</h3>
+            <p id="summary"></p>
+            <p class="price"><b id="price"></b> <small id="basis"></small></p>
+            <div class="acts">
+              <button id="callOpen" class="q s">Call sheet</button
+              ><button id="quick" class="q s">Quick Quote</button
+              ><button id="design" class="q s">Design</button
+              ><button id="draft" class="q s">Review quotation</button>
+            </div>
+          </section>
+          <section class="box" id="formal">
+            <h3>Quotations</h3>
+            <div id="revisions"></div>
+          </section>
+          <section class="box" id="delivery" hidden>
+            <h3>Delivery</h3>
+            <ol id="steps"></ol>
+            <h4>Variations</h4>
+            <div id="variations"></div>
+          </section>
+          <details class="box" id="briefSection">
+            <summary>All brief fields</summary>
+            <form id="brief" autocomplete="off">
+              <div class="grid" id="fields">
+                <label
+                  >Product<select name="product">
+                    <option value="FS02">F/S 02 · Folding workstation</option>
+                    <option value="FS01">F/S 01 · Entertainment unit</option>
+                    <option value="CUSTOM">Custom · estimate (sections, optional cut list + DXF)</option>
+                  </select></label
+                ><label
+                  >Layout (F/S 02)<select name="layout">
+                    <option value="full">Full · shelving, desk, printer bay</option>
+                    <option value="left">Desk + shelving (left)</option>
+                    <option value="right">Desk + drawers &amp; printer (right)</option>
+                    <option value="desk">Desk only</option>
+                  </select></label
+                >
+              </div>
+              <label
+                >Consultation notes<textarea name="notes" maxlength="1200"></textarea>
+              </label>
+              <label class="check"
+                ><input type="checkbox" name="led" /> Integrated LED lighting</label
+              >
+              <label class="check"
+                ><input type="checkbox" name="verified" /> Sizes checked on site (quotes then say
+                "Measurements checked")</label
+              ><button id="saveBrief">Save brief</button
+              ><button class="q" id="estimateNext" type="submit">
+                Save &amp; review estimate →
+              </button>
+            </form>
+          </details>
+          <details class="box">
+            <summary>Enquiry notes</summary>
+            <p id="notes"></p>
+          </details>
+        </div>
+        <div>
+          <section class="box" id="money"></section>
+          <section class="box">
+            <h3>Consultation</h3>
+            <p id="booked"></p>
+            <button id="bookOpen" class="q s">Book consultation</button>
+          </section>
+          <section class="box files">
+            <h3>Files</h3>
+            <div id="invoices"></div>
+            <div id="pack"></div>
+          </section>
+          <section class="box">
+            <h3>Activity</h3>
+            <ol class="act" id="activity"></ol>
+          </section>
+        </div>
+      </div>
     </article>
     <div id="intro">
       <h1>Studio</h1>
-      Select a project to view its consultation, design and quotations.
+      Select a job to see its next step.
     </div>
   </main>
+  <dialog id="bookDlg" class="small" aria-labelledby="bookTitle">
+    <div class="pad">
+      <h2 id="bookTitle">Consultation</h2>
+      <div id="events"></div>
+      <div class="grid">
+        <label
+          >Founder<select id="who">
+            <option>Rico</option>
+            <option>Patrick</option>
+          </select></label
+        ><label
+          >Melbourne time · 20 minutes<input id="time" type="datetime-local"
+        /></label>
+      </div>
+      <button id="check" class="q">Check availability</button>
+      <button id="book">Book consultation</button> <span id="free"></span>
+      <small>Private calendar entry. No invitations or notifications.</small>
+      <div class="acts end"><button id="bookClose" class="q">Close</button></div>
+    </div>
+  </dialog>
   <link rel="stylesheet" href="/flow.css" />
   <dialog id="editor" aria-labelledby="jobTitle">
     <div class="projectbar">

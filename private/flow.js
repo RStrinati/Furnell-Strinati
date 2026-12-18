@@ -1401,7 +1401,10 @@ function discard() {
 function leave(brief = false) {
   if (!discard()) return;
   dialog.close();
-  if (brief) el("briefSection").scrollIntoView({ block: "start" });
+  if (brief) {
+    el("briefSection").open = true;
+    el("briefSection").scrollIntoView({ block: "start" });
+  }
 }
 function show(target) {
   step = target;
@@ -1463,6 +1466,7 @@ function show(target) {
 function open(target) {
   if (briefEdited) {
     notice("Save your brief changes before continuing.");
+    el("briefSection").open = true;
     el("briefSection").scrollIntoView();
     return;
   }
@@ -1513,7 +1517,7 @@ next.onclick = async () => {
   if (busy) return;
   if (drafted) {
     leave();
-    el("formal").scrollIntoView();
+    el("nextCard").scrollIntoView({ block: "start" });
     return;
   }
   if (step === "quote") {
