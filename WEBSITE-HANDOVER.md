@@ -61,3 +61,12 @@ The page says the prices are provisional guides and that the written quotation i
 9. **Google Form settings**: it told a signed-in browser "You've already responded", so "Limit to 1 response" may be on. That forces visitors to sign in to Google and blocks repeat enquiries; turn it off in Settings → Responses. Consider adding a question for the product, so it doesn't rely on Comments.
 10. **Analytics provider**: choose one (Plausible suits a no-cookie policy) and add its snippet. The events are ready.
 11. **Custom domain**: planned once the business is formalised. Until then the address is `rstrinati.github.io/Furnell-Strinati/`. When the domain arrives, add a `CNAME` file and the DNS records, then update the canonical and `og:url` tags in both pages.
+
+## Ad-ready changes (branch `site/ad-ready`, 18 December 2026, not merged)
+
+- **City choice.** The product page asks "Where is your home?" (Melbourne or Sydney). The answer goes into the enquiry's Comments as `City: …`. An ad link with `?city=sydney` or `?city=melbourne` preselects it and adds the city to the product page eyebrow.
+- **Ad attribution.** The first `utm_source`, `utm_medium`, `utm_campaign` and `utm_content` a visitor arrives with are kept in the browser for 30 days and added to Comments as `Found us via: …`. Tags are cleaned to short lower-case words, and the words that make Studio skip a response are removed.
+- **Meta Pixel, off.** Put the pixel ID in `<meta name="fs-meta-pixel" content="">` on both pages to switch it on. It then sends PageView, ViewContent (product page) and Contact (enquiry form opened). Google Forms does not report submissions, so count real leads from Form Responses 1. Add a privacy notice before switching it on.
+- **Service area copy.** Titles, descriptions, the "Do you work in my suburb?" answer and the footer now say the work is made in Melbourne for homes in Melbourne and Sydney. Merge only once Sydney installation is confirmed.
+
+Ad link pattern: `foldaway-office.html?city=sydney&utm_source=facebook&utm_medium=paid&utm_campaign=foldaway-sydney&utm_content=reel-01`

@@ -105,3 +105,30 @@ test("GitHub Pages does not publish private or build files", () => {
   const config = read("_config.yml");
   for (const path of ["_engines", "worker", "private", "test", "wrangler.jsonc", "STUDIO.md"]) assert.match(config, new RegExp(`- ${path}\\b`));
 });
+
+test("city and ad campaign reach the Comments box and survive Studio intake", () => {
+  const comments = site.enquiryComments(
+    { configuration: "desk", city: "sydney" },
+    { source: "facebook", medium: "paid", campaign: "foldaway-sydney", content: "reel-01" },
+  );
+  assert.match(comments, /City: Sydney/);
+  assert.match(comments, /Found us via: facebook \/ paid · campaign foldaway-sydney · ad reel-01/);
+  const jobs = site && intake([], [["18/12/2026 10:00:00", "Sam Client", "sam@example.org", "Surry Hills", "", comments]]);
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0][6], "Custom workdesk");
+});
+
+test("campaign tags are cleaned and can never carry words that make intake skip a response", () => {
+  const c = site.cleanCampaign({ source: "Face Book<script>", medium: "test", campaign: "Sydney Testing Sale!!", content: "x".repeat(80) });
+  assert.equal(c.source, "face-book-script");
+  assert.equal(c.medium, null);
+  assert.doesNotMatch(c.campaign, /test/i);
+  assert.ok(c.content.length <= 40);
+  assert.equal(site.cleanSelection({ city: "brisbane" }).city, null);
+  const text = site.enquiryComments({ city: "melbourne" }, { source: "sample", campaign: "dummy" });
+  assert.doesNotMatch(text, /\b(test|dummy|sample|testing)\b/i);
+});
+
+test("the Meta Pixel stays off until an ID is added", () => {
+  for (const html of Object.values(pages)) assert.match(html, /<meta name="fs-meta-pixel" content="">/);
+});
