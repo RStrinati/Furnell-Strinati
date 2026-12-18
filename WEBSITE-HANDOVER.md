@@ -70,3 +70,9 @@ The page says the prices are provisional guides and that the written quotation i
 - **Service area copy.** Titles, descriptions, the "Do you work in my suburb?" answer and the footer now say the work is made in Melbourne for homes in Melbourne and Sydney. Merge only once Sydney installation is confirmed.
 
 Ad link pattern: `foldaway-office.html?city=sydney&utm_source=facebook&utm_medium=paid&utm_campaign=foldaway-sydney&utm_content=reel-01`
+
+## Graphics fixes (18 Dec 2026)
+
+- The "Closed" and "Opening and closing" boxes on the Foldaway Office page are hidden (`hidden` on `.photo-slots`) until the closed photo and the opening clip exist. Remove `hidden` and swap each placeholder `div` for the image or video.
+- Their captions now sit under each box instead of overlapping the section heading.
+- The homepage line above the main heading now reads Melbourne and Sydney.

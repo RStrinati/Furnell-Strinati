@@ -78,7 +78,7 @@ img,svg{max-width:100%}
 .tbc{white-space:nowrap}
 .photo-slots{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:28px}
 .photo-slot{margin:0}.photo-slot>div{aspect-ratio:4/3;display:grid;place-items:center;background:#E8E5DD;border:1px dashed #6d6e69;color:#242522;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
-.photo-slot figcaption{font-size:14px;margin-top:8px}
+.photo-slot figcaption{position:static;color:inherit;font-size:14px;margin-top:8px}.photo-slots[hidden]{display:none}
 @media(max-width:620px){.photo-slots{grid-template-columns:1fr}}
 
 /* fs6: shorter pages */
