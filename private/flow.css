@@ -381,3 +381,104 @@ body:has(#editor[open]) {
     position: static;
   }
 }
+
+#drawing .plan svg {
+  height: auto;
+  max-height: 140px;
+  margin-top: 10px;
+}
+
+#drawing canvas {
+  height: clamp(240px, 42vh, 480px);
+}
+
+#drawing .sheets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+#drawing .sheets svg {
+  height: auto;
+}
+#decision .item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+#decision .item input {
+  width: 90px;
+}
+#decision .esection {
+  border: 1px solid #d6d2c8;
+  padding: 10px;
+  margin: 10px 0;
+  min-width: 0;
+}
+#decision .ehead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#decision .ehead input {
+  flex: 1;
+  font-weight: 600;
+}
+#decision .ehint {
+  display: block;
+  color: #6b7068;
+  margin: 4px 0;
+}
+#decision .eline {
+  flex-wrap: wrap;
+  border-bottom: 1px solid #e6e2d8;
+  padding-bottom: 8px;
+}
+#decision .eline select {
+  max-width: 220px;
+}
+#decision .eline input:not([type]) {
+  width: 160px;
+}
+#decision .eline label.check {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+}
+#decision .eline input[type="checkbox"] {
+  width: auto;
+}
+#decision .eline .cuts {
+  flex-basis: 100%;
+  order: 9;
+  padding-left: 12px;
+  border-left: 3px solid #d6d2c8;
+}
+#decision .eline .cut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+#decision .eline .cut input:not([type]) {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+#decision .eline .cut input[type="number"] {
+  width: 80px;
+}
+#decision .eline .tsum {
+  display: block;
+  margin-top: 4px;
+}
+#decision .eline .tsum.problem {
+  color: #9b3b20;
+}
+#decision .m3d {
+  height: 360px;
+  margin-top: 8px;
+  background: #f3f1ec;
+}

@@ -19,22 +19,57 @@
 <p id="total"></p><div id="lines"></div><small>Internal estimate before GST. Prices stay in this tab. Study files contain dimensions, hours and margin assumptions. Send only the cutter exports.</small></section>
 <section><h2>03　Panel schedule · RFQ only</h2><p>Assumed blank sizes only. No hinge recesses, slide drilling or hardware clearances have been approved. Raw rectangular blanks, square cut, no edging or machining. Please check yield, grain, saw allowance and stock availability. Sheet positions are indicative, measured from the upper left. No assembly, finishing or installation required.</p>
 <div class="private"><button id="csv">Download cutter CSV</button> <button onclick="window.print()">Print / save cutter PDF</button> <button id="mail">Download email draft + CSV</button><p>Open the draft in a compatible mail app, add the cutter’s address and review the attachment. Nothing sends automatically. Include the PDF if required.</p></div>
-<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Box height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["length","Sheet length",2400,1200,4000],["width","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90]];
+<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Side bay height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["cornerR","Front corner radius",0,0,150],["notch","Cable notch width",0,0,600],["grommets","Cable grommets",0,0,3],["grommetD","Grommet hole diameter",60,35,80],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["sheetL","Sheet length",2400,1200,4000],["sheetW","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["desktop","Desktop height",750,650,800],["centreH","Centre box height",720,400,1500],["drop","Side bay drop below desk",480,0,1200],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90]];
+// Worktop outline in the flap blank: u across the width (a, along grain), v from the hinge edge (0) to the free front edge (d).
+// Lines and arcs, traced anticlockwise, plus round holes. Shared by pricing, the 3D view, CNC files and the install guide.
+function worktop(p,a,d){
+ const R=+p.cornerR||0,N=+p.notch||0,n=+p.grommets||0,G=+p.grommetD||60,ND=30,r=G/2,cv=40+r,maxR=Math.floor(Math.min(150,d/2,a/4));
+ if(R<0||R>maxR)throw Error('Front corner radius must be 0–'+maxR+' mm for this worktop.');
+ if(N&&(N<80||N>Math.min(600,a-200)))throw Error('Cable notch must be 80–'+Math.min(600,a-200)+' mm wide, or 0 for none.');
+ if(!Number.isInteger(n)||n<0||n>3)throw Error('Use 0–3 cable grommets.');
+ if(n&&a/(n+1)<G+60)throw Error('Too many cable grommets for this worktop width.');
+ const holes=[];for(let i=0;i<n;i++)holes.push({c:[Math.round((i+1)*a/(n+1)),cv],r});
+ if(N&&holes.some(h=>Math.abs(h.c[0]-a/2)<N/2+r+15))throw Error('A grommet hole overlaps the cable notch. Use a narrower notch, a different number of grommets, or one or the other.');
+ const segs=[],L=(x1,y1,x2,y2)=>segs.push({t:'line',a:[x1,y1],b:[x2,y2]}),A=(cx,cy,from,to)=>segs.push({t:'arc',c:[cx,cy],r:R,from,to}),l=(a-N)/2,m=(a+N)/2;
+ if(N){L(0,0,l,0);L(l,0,l,ND);L(l,ND,m,ND);L(m,ND,m,0);L(m,0,a,0)}else L(0,0,a,0);
+ L(a,0,a,d-R);if(R)A(a-R,d-R,0,90);L(a-R,d,R,d);if(R)A(R,d-R,90,180);L(0,d-R,0,0);
+ const note=[R&&'R'+R+' front corners',N&&N+' x '+ND+' cable notch centred on hinge edge',n&&n+' x '+G+' dia. grommet holes '+cv+' from hinge edge'].filter(Boolean).join('; ');
+ return {a,d,segs,holes,features:(R?1:0)+(N?1:0)+n,note}
+}
+// Layouts: which side bays sit beside the desk. A bay that is left out has width 0.
+const layouts=[['full','Full · shelving, desk, printer bay'],['left','Desk + shelving (left)'],['right','Desk + drawers & printer (right)'],['desk','Desk only']];
+function bays(p){
+ const s={full:[1,1],left:[1,0],right:[0,1],desk:[0,0]}[p.layout??'full'];
+ if(!s)throw Error('Choose a layout');
+ return {left:!!s[0],right:!!s[1]}
+}
 function build(p){
- const {left:L,centre:C,right:R,height:H,depth:D,wing:W,leaf:F,drawers:N,trays:T,drawer:A,clearance:G,kerf:K,trim:M}=p;
- const parts=[],sheets=[],b=18,w=R-36,inside=w-2*G,run=W-30;
+ const {left:L,centre:C,right:R,height:H,depth:D,wing:W,leaf:F,drawers:N,trays:T,drawer:A,clearance:G,kerf:K,trim:M}=p,has=bays(p);
+ // Centre box: flap and monitor zone, underside at worktop height. Side bays hang 'drop' below it.
+ const HC=p.centreH??H,parts=[],sheets=[],b=18,w=R-36,inside=w-2*G,run=W-30;
+ if(has.left!==(L>0)||has.right!==(R>0))throw Error('The bay widths do not match the layout. A bay that is left out must be 0 mm.');
+ if(!has.left&&p.shelves)throw Error('Shelves need the left bay. Set shelves to 0 or choose a layout with shelving.');
+ if(!has.right&&(N||T))throw Error('Drawers and paper dividers need the printer bay. Set them to 0 or choose a layout with the printer bay.');
  function add(name,a,d,t=18,n=1){
  if(Math.min(a,d)<=0)throw Error('Invalid size for '+name);
  for(let j=0;j<n;j++)parts.push({id:'P'+String(parts.length+1).padStart(2,'0'),name,a,d,t})}
- for(const [name,width,depth] of [['Left',L,W],['Centre',C,D],['Right',R,W]]){
- add(name+' back',Math.max(width,H),Math.min(width,H),12);add(name+' side',H,depth,b,2);add(name+' top / bottom',width-36,depth,b,2)}
- add('Left shelf',L-36,W,b,p.shelves);add('Worktop flap',C-42,F);add('Monitor header shelf',C-36,D);
- add('Printer platform',w,W);add('Tray base',w,W);add('Paper divider',w,W-20,12,T);
+ for(const [name,width,depth,h] of [has.left&&['Left',L,W,H],['Centre',C,D,HC],has.right&&['Right',R,W,H]].filter(Boolean)){
+ add(name+' back',Math.max(width,h),Math.min(width,h),12);add(name+' side',h,depth,b,2);add(name+' top / bottom',width-36,depth,b,2)}
+ if(has.left)add('Left shelf',L-36,W,b,p.shelves);
+ add('Worktop flap',C-42,F);add('Monitor header shelf',C-36,D);
+ if(has.right){add('Printer platform',w,W);add('Tray base',w,W);add('Paper divider',w,W-20,12,T)}
  if(N){add('Drawer face',w-6,A-3,b,N);add('Drawer side',run,A-30,12,2*N);add('Drawer box end',inside-24,A-30,12,2*N);add('Drawer bottom',inside,run,6,N)}
- if(H-36-N*A-36-72*T<420)throw Error('Increase height or reduce drawers / paper slots to leave space for printer and books.');
- if(F+60>H-36||L-36<30||C-42<100)throw Error('Check the opening and flap dimensions.');
+ if(has.right&&H-36-N*A-36-72*T<420)throw Error('Increase height or reduce drawers / paper slots to leave space for printer and books.');
+ if(F+60>HC-36||(has.left&&L-36<30)||C-42<100)throw Error('Check the opening and flap dimensions. The centre box must be at least the flap depth + 96 mm tall.');
+ if((has.left||has.right)&&p.desktop&&(p.drop||0)>p.desktop-36-100)throw Error('The side bays would come within 100 mm of the floor. Reduce the drop.');
+ {const v=parts.find(v=>v.name==='Worktop flap'),s=worktop(p,v.a,v.d);if(s.features)v.shape=s}
+ return nest(parts,p)
+}
+// Guillotine nesting by thickness, largest first, A (along grain) along the sheet length. Uses p.sheetL, sheetW, kerf, trim.
+function nest(parts,p){
+ const K=p.kerf,M=p.trim,sheets=[];
  for(const v of [...parts].sort((a,b)=>b.a*b.d-a.a*a.d)){
- const maxA=p.length-2*M,maxD=p.width-2*M;
+ const maxA=p.sheetL-2*M,maxD=p.sheetW-2*M;
  if(v.a>maxA||v.d>maxD)throw Error(v.name+' exceeds usable stock with trim and grain. Resize or confirm a larger sheet.');
  let best=null,score=Infinity;
  for(const sh of sheets)if(sh.t===v.t)for(const r of sh.free)if(v.a<=r.a&&v.d<=r.d&&r.a*r.d<score){best=[sh,r];score=r.a*r.d}
@@ -51,19 +86,237 @@ function cost(p,m,rates,mode){
  if(!qty)return;
  let r=rates.get(code);
  if(!r||r.u!==unit||!Number.isFinite(r.price))throw Error('Check cost and unit for '+code);
- if(t&&(r.h!==t||r.l!==p.length||r.w!==p.width))throw Error('Match '+code+' dimensions to the selected stock.');
+ if(t&&(r.h!==t||r.l!==p.sheetL||r.w!==p.sheetW))throw Error('Match '+code+' dimensions to the selected stock.');
  if(!r.ok)sample=true;
  items.push({code,qty,amount:Math.round(qty*r.price*100)/100})}
  if(mode==='package')line('PANELS',1,'job');else{
  for(let t of [18,12,6])line('PLY'+String(t).padStart(2,'0'),m.sheets.filter(sh=>sh.t===t).length,'sheet',t);
  line('CUT',1,'job')}
- line('DELIVERY',1,'job');line('FOLD',1,'job');line('RUNNER',p.drawers,'pair');line('LIGHT',1,'job');line('FINISH',1,'job');
+ line('DELIVERY',1,'job');line('FOLD',1,'job');line('RUNNER',p.drawers,'pair');if(p.led!==false)line('LIGHT',1,'job');line('FINISH',1,'job');
  line('DESIGN',p.design,'hour');line('SHOP',p.shop,'hour');line('INSTALL',p.install,'hour');line('OVERHEAD',1,'job');
+ // Worktop shaping: corners, notch and each grommet (machining plus cap). Priced from a SHAPE row (unit 'each') when the price list has one.
+ const shaped=m.parts.reduce((n,v)=>n+(v.shape?.features||0),0);
+ if(shaped){if(rates.get('SHAPE'))line('SHAPE',shaped,'each');else{items.push({code:'SHAPE',qty:shaped,amount:shaped*30});sample=true}}
+ if(+p.extra>0)items.push({code:'EXTRA',qty:1,amount:Math.round(p.extra*100)/100});
  let base=items.reduce((a,b)=>a+b.amount,0),loaded=base*(1+p.risk/100);
  return {items,base,loaded,price:loaded/(1-p.margin/100),sample}
 }
-function cutCSV(m,ref){
- return ['RFQ ONLY - DO NOT CUT,Sheet,Part ID,Part,Plywood mm,Qty,A along grain mm,B mm,X mm,Y mm,Edge treatment',...m.parts.map(v=>[ref,v.sheet,v.id,v.name,v.t,1,v.a,v.d,v.x,v.y,'Raw edges'].join(','))].join('\r\n')
+function estimateFrom(a,gst){
+ const sum=codes=>a.items.filter(i=>codes.includes(i.code)).reduce((n,i)=>n+i.amount,0),r2=v=>Math.round(v*100)/100;
+ const labour=r2(sum(['DESIGN','SHOP','INSTALL'])),overhead=r2(sum(['OVERHEAD'])),cost=r2(a.loaded),target=r2(a.price),total=target*(1+gst);
+ return {cost,target,labour,overhead,supply:r2(a.base-labour-overhead),sample:a.sample,range:'AUD '+(Math.floor(total*.9/50)*50).toLocaleString('en-AU')+' - '+(Math.ceil(total*1.1/50)*50).toLocaleString('en-AU'),tax:gst?'including GST':'no GST added'}
+}
+// Default F/S 02 layout for a brief. Shared by Studio's server and call sheet.
+function defaults(b,r={}){
+ const p=Object.fromEntries(fields.map(([k,,v])=>[k,v])),num=v=>typeof v==='number'&&Number.isFinite(v),pct=(v,d)=>num(v)?Math.round(v*10000)/100:d;
+ const layout=b.layout??'full',has=bays({layout}),centreH=Math.max(p.centreH,p.leaf+120);
+ // Full: desk about 6/11 of the width (up to 1180), printer bay 3/11, shelving the rest.
+ // One side bay: desk about 2/3 (up to 1180), the bay the rest (up to 1100). Desk only: the whole width.
+ let left=0,right=0,centre=b.width;
+ if(has.left&&has.right){centre=Math.min(1180,Math.round(b.width*6/11));right=Math.round(b.width*3/11);left=b.width-centre-right}
+ else if(has.left||has.right){const side=Math.min(1100,b.width-Math.min(1180,Math.round(b.width*2/3)));centre=b.width-side;if(has.left)left=side;else right=side}
+ const drop=has.left||has.right?Math.max(0,Math.min(b.height-centreH,b.desktop-36-100,1200)):0;
+ return {...p,layout,centreH,drop,left,centre,right,height:b.height,wing:b.depth,depth:Math.min(200,b.depth),shelves:b.shelves,trays:b.trays,drawers:b.drawers,desktop:b.desktop,led:b.led,
+ design:num(r.design)?r.design:p.design,shop:num(r.shop)?r.shop+b.drawers:p.shop,install:num(r.install)?r.install:p.install,risk:pct(r.risk,p.risk),margin:pct(r.margin,p.margin)}
+}
+function cutCSV(m,ref,released){
+ return [(released?'RELEASED FOR MANUFACTURE':'RFQ ONLY - DO NOT CUT')+',Sheet,Part ID,Part,Plywood mm,Qty,A along grain mm,B mm,X mm,Y mm,Edge treatment',...m.parts.map(v=>[ref,v.sheet,v.id,v.name,v.t,1,v.a,v.d,v.x,v.y,v.shape?'Raw edges; CNC profile: '+v.shape.note:'Raw edges'].join(','))].join('\r\n')
+}
+// Custom (imported) jobs. A cut list exported from OpenCutList, Fusion or a spreadsheet: one heading row, then one row per part
+// (quantity, length along grain, width, thickness, in millimetres). Comma, semicolon or tab separated. Returns the rows and the columns used.
+function cutlist(text){
+ const raw=String(text).replace(/^﻿/,'').replace(/\r\n?/g,'\n'),first=raw.split('\n').find(l=>l.trim())||'';
+ const sep=[';','\t',','].map(s=>[s,first.split(s).length]).sort((a,b)=>b[1]-a[1])[0][0];
+ const lines=[];let row=[],v='',q=false;
+ for(let i=0;i<raw.length;i++){const c=raw[i];if(c==='"'){if(q&&raw[i+1]==='"'){v+='"';i++}else q=!q}else if(!q&&(c===sep||c==='\n')){row.push(v.trim());v='';if(c==='\n'){lines.push(row);row=[]}}else v+=c}
+ if(q)throw Error('Unclosed quote in the cut list.');row.push(v.trim());lines.push(row);
+ const rows=lines.filter(r=>r.some(Boolean)),at=rows.findIndex(r=>r.some(c=>/length/i.test(c))&&r.some(c=>/width/i.test(c)));
+ if(at<0)throw Error('No heading row with Length and Width columns. Export the cut list as CSV with headings.');
+ const head=rows[at].map(h=>h.toLowerCase().replace(/\(.*?\)|\[.*?\]/g,'').trim()),col=(...res)=>{for(const re of res){const i=head.findIndex(h=>re.test(h));if(i>=0)return i}return -1};
+ const c={name:col(/^(name|part|part name|description|component)$/,/name/),qty:col(/^(count|qty|quantity)$/,/count|qty|quantity/),
+  a:col(/^length$/,/^(final|bbox|finished) length$/,/cutting length/,/length/),d:col(/^width$/,/^(final|bbox|finished) width$/,/cutting width/,/width/),
+  t:col(/^thickness$/,/^(final|bbox|finished) thickness$/,/cutting thickness/,/thickness|^thk$/),material:col(/^material( name)?$/,/material/)};
+ if(c.t<0)throw Error('No Thickness column in the cut list.');
+ const comma=sep!==',',num=(s,what,n)=>{const t=String(s??'').trim();
+  if(/(\d|\s)(in|inch|ft|")$/i.test(t)||/\d\s*(m|cm)$/i.test(t))throw Error('Row '+n+': '+what+' "'+t+'" is not in millimetres. Export the cut list in mm.');
+  const x=Number((comma?t.replace(',','.'):t).replace(/\s*mm$/i,'').replace(/[^\d.\-]/g,''));if(!t||!Number.isFinite(x))throw Error('Row '+n+': check '+what+' "'+t+'".');return Math.round(x*10)/10};
+ const out=[];
+ rows.slice(at+1).forEach((r,i)=>{const n=at+i+2;if(!r[c.a]&&!r[c.d])return;
+  out.push({name:String((c.name>=0&&r[c.name])||'Part '+(out.length+1)).slice(0,120),qty:c.qty<0?1:num(r[c.qty],'quantity',n),
+   a:num(r[c.a],'length',n),d:num(r[c.d],'width',n),t:num(r[c.t],'thickness',n),material:c.material<0?'':String(r[c.material]||'').slice(0,80)})});
+ if(!out.length)throw Error('The cut list has no parts.');
+ return {rows:out,columns:Object.fromEntries(Object.entries(c).filter(([,i])=>i>=0).map(([k,i])=>[k,rows[at][i]]))}
+}
+// Parts and sheet layout for an imported cut list. c: { rows, sheetL, sheetW, kerf, trim }.
+function importBuild(c){
+ const parts=[];
+ for(const r of c.rows){
+  if(!Number.isInteger(r.qty)||r.qty<1||r.qty>200)throw Error('Check the quantity for '+r.name+' (1–200).');
+  if(!(r.a>0&&r.d>0&&r.t>0&&r.a<=6000&&r.d<=3000&&r.t<=100))throw Error('Check the sizes for '+r.name+'.');
+  for(let j=0;j<r.qty;j++)parts.push({id:'P'+String(parts.length+1).padStart(2,'0'),name:r.name,a:r.a,d:r.d,t:r.t,material:r.material})}
+ if(parts.length>600)throw Error('More than 600 parts. Split the job.');
+ return nest(parts,c)
+}
+// Starting allowances for an imported job: sheet stock and cutting from the field table, labour and margin from Studio Rates.
+function importDefaults(r={}){
+ const p=Object.fromEntries(fields.map(([k,,v])=>[k,v])),num=v=>typeof v==='number'&&Number.isFinite(v),pct=(v,d)=>num(v)?Math.round(v*10000)/100:d;
+ return {sheetL:p.sheetL,sheetW:p.sheetW,kerf:p.kerf,trim:p.trim,design:num(r.design)?r.design:p.design,shop:num(r.shop)?r.shop:p.shop,install:num(r.install)?r.install:p.install,risk:pct(r.risk,p.risk),margin:pct(r.margin,p.margin),extra:0,items:[]}
+}
+// Price an imported job: sheets by thickness (PLY<t>), cutting, delivery, finish, chosen price-list items, labour, overhead.
+function importCost(c,m,rates){
+ let items=[],sample=false;
+ function line(code,qty,unit,t){
+  if(!qty)return;const r=rates.get(code);
+  if(!r||(unit&&r.u!==unit)||!Number.isFinite(r.price))throw Error('Check cost and unit for '+code+(t?' ('+t+' mm parts need a '+code+' row in Prices)':''));
+  if(t&&(r.h!==t||r.l!==c.sheetL||r.w!==c.sheetW))throw Error('Match '+code+' dimensions to the selected stock.');
+  if(!r.ok)sample=true;items.push({code,qty,amount:Math.round(qty*r.price*100)/100})}
+ for(const t of [...new Set(m.sheets.map(s=>s.t))].sort((a,b)=>b-a))line('PLY'+String(t).padStart(2,'0'),m.sheets.filter(s=>s.t===t).length,'sheet',t);
+ line('CUT',1,'job');line('DELIVERY',1,'job');line('FINISH',1,'job');
+ for(const i of c.items||[])line(i.code,i.qty);
+ line('DESIGN',c.design,'hour');line('SHOP',c.shop,'hour');line('INSTALL',c.install,'hour');line('OVERHEAD',1,'job');
+ if(+c.extra>0)items.push({code:'EXTRA',qty:1,amount:Math.round(c.extra*100)/100});
+ const base=items.reduce((a,b)=>a+b.amount,0),loaded=base*(1+c.risk/100);
+ return {items,base,loaded,price:loaded/(1-c.margin/100),sample}
+}
+// Custom job estimate: sections of lines, plus an optional imported cut list (CNC sheet parts).
+// Line: {type:'item',code,qty,optional} priced from the price list (any unit: each, m, hour, job...),
+// or {type:'allowance',name,cost,markup,optional} for trades, hire and other one-off costs (cost + markup %).
+// Optional lines are priced on their own (with contingency and margin) and kept out of the total.
+const SECTION_LIMIT=20,LINE_LIMIT=60;
+function estimateDefaults(r={}){
+ const d=importDefaults(r);
+ return {kind:'estimate',source:'',rows:[],dxf:null,p:{sheetL:d.sheetL,sheetW:d.sheetW,kerf:d.kerf,trim:d.trim,risk:d.risk,margin:d.margin},
+  sections:[{name:'Design & workshop',lines:[{type:'item',code:'DESIGN',qty:d.design},{type:'item',code:'SHOP',qty:d.shop},{type:'item',code:'FINISH',qty:1},{type:'item',code:'DELIVERY',qty:1}]},
+   {name:'Installation',lines:[{type:'item',code:'INSTALL',qty:d.install}]}]}
+}
+// Parts from SketchUp (a cut list CSV or the Studio export bundle), sorted by material name:
+// a material named for a timber row in Prices (Length and unit length or m) becomes a timber line of cuts (length along grain);
+// any other part is a CNC sheet part. Bundle hardware ({code,name,qty}) becomes item lines. Codes missing from Prices are listed.
+const DESIGN_SECTION='From SketchUp';
+function fromDesign(rows,hardware,rates){
+ const cnc=[],timber=new Map(),items=new Map(),missing=new Set(),code=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'');
+ for(const r of rows){
+  const m=code(r.material),s=rates.get(m);
+  if(s&&s.l>0&&['length','m'].includes(s.u)){
+   const cuts=timber.get(m)||[],same=cuts.find(c=>c.len===r.a&&c.name===r.name.slice(0,60));
+   if(same)same.qty+=r.qty;else cuts.push({name:r.name.slice(0,60),len:r.a,qty:r.qty});timber.set(m,cuts)}
+  else cnc.push(r)}
+ for(const h of hardware||[]){
+  const c=code(h.code);if(!Number.isFinite(h.qty)||h.qty<=0)continue;
+  if(!rates.has(c)){missing.add(c||String(h.name||'?'));continue}
+  items.set(c,(items.get(c)||0)+h.qty)}
+ for(const [c,cuts] of timber)if(cuts.length>40)throw Error('More than 40 different '+c+' cuts. Group identical pieces in SketchUp (same name and length).');
+ const lines=[...[...timber].map(([c,cuts])=>({type:'timber',code:c,cuts})),...[...items].map(([c,qty])=>({type:'item',code:c,qty}))];
+ return {rows:cnc,lines,missing:[...missing]}
+}
+// The Studio export bundle from the SketchUp extension: {format:'fs-studio/1', source, parts:[{name,qty,a,d,t,material}], hardware:[{code,name,qty}]}.
+function readBundle(text){
+ let b;try{b=JSON.parse(text)}catch{throw Error('This is not a Studio export from SketchUp.')}
+ if(b?.format!=='fs-studio/1'||!Array.isArray(b.parts))throw Error('This is not a Studio export from SketchUp (format fs-studio/1).');
+ const num=(v,what,n)=>{if(!Number.isFinite(v)||v<=0)throw Error('Part '+n+': check '+what+'.');return Math.round(v*10)/10};
+ const rows=b.parts.map((p,i)=>({name:String(p.name||'Part '+(i+1)).slice(0,120),qty:p.qty,a:num(p.a,'length',i+1),d:num(p.d,'width',i+1),t:num(p.t,'thickness',i+1),material:String(p.material||'').slice(0,80)}));
+ if(rows.some(r=>!Number.isInteger(r.qty)||r.qty<1))throw Error('Check the part counts in the export.');
+ const hardware=(Array.isArray(b.hardware)?b.hardware:[]).map(h=>({code:String(h.code||'').slice(0,31),name:String(h.name||'').slice(0,120),qty:+h.qty}));
+ return {rows,hardware,source:String(b.source||'SketchUp model').slice(0,200)}
+}
+// Starter estimate templates. Quantities of 0 are placeholders: fill them in per job (a 0 line is not priced).
+// KIT_ codes are install rates per unit for flat-pack (IKEA) work: add them to Prices before using that template.
+const STARTERS=[
+ {name:'Flat-pack kitchen install (IKEA)',sections:[
+  {name:'Site & set-out',lines:[{type:'item',code:'DESIGN',qty:2},{type:'item',code:'INSTALL',qty:4}]},
+  {name:'Assembly & install',lines:[{type:'item',code:'KIT_BASE',qty:0},{type:'item',code:'KIT_WALL',qty:0},{type:'item',code:'KIT_TALL',qty:0},{type:'item',code:'KIT_DRAWER',qty:0},{type:'item',code:'KIT_PANEL',qty:0},{type:'item',code:'KIT_BENCH_M',qty:0},{type:'item',code:'KIT_APPLIANCE',qty:0}]},
+  {name:'Trades & site',lines:[{type:'allowance',name:'Plumber',cost:0,markup:10},{type:'allowance',name:'Electrician',cost:0,markup:10},{type:'allowance',name:'Rubbish removal',cost:0,markup:10},{type:'item',code:'DELIVERY',qty:1}]}]},
+ {name:'Entertainment wall',sections:[
+  {name:'Design',lines:[{type:'item',code:'DESIGN',qty:6}]},
+  {name:'Joinery',lines:[{type:'item',code:'SHOP',qty:16},{type:'item',code:'FINISH',qty:1}]},
+  {name:'Lighting & AV',lines:[{type:'item',code:'LIGHT',qty:0},{type:'allowance',name:'Electrician',cost:0,markup:10},{type:'allowance',name:'TV mount',cost:0,markup:10,optional:true}]},
+  {name:'Installation',lines:[{type:'item',code:'INSTALL',qty:8},{type:'item',code:'DELIVERY',qty:1}]}]},
+ {name:'Under-stair storage',sections:[
+  {name:'Measure & design',lines:[{type:'item',code:'DESIGN',qty:5}]},
+  {name:'Joinery',lines:[{type:'item',code:'SHOP',qty:20},{type:'item',code:'RUNNER',qty:0},{type:'item',code:'FINISH',qty:1}]},
+  {name:'Installation',lines:[{type:'item',code:'INSTALL',qty:10},{type:'item',code:'DELIVERY',qty:1}]}]}];
+// Apply a template to an estimate: its sections replace the estimate's; lines whose price-list item is missing are left out and listed.
+function applyTemplate(e,t,rates){
+ const missing=new Set(),sections=t.sections.map(s=>({name:s.name,lines:s.lines.filter(l=>l.type==='allowance'||rates.has(l.code)||(missing.add(l.code),false)).map(l=>structuredClone(l))}));
+ return {estimate:{...e,sections},missing:[...missing]}
+}
+// Custom designs saved before estimates: labour hours, delivery, finish, items and the extra allowance become lines. Same price.
+function fromImport(d){
+ if(d?.kind!=='import')return d;
+ const p=d.p||{},hw=(p.items||[]).map(i=>({type:'item',code:i.code,qty:i.qty}));
+ if(+p.extra>0)hw.push({type:'allowance',name:'Other costs',cost:+p.extra,markup:0});
+ return {kind:'estimate',source:d.source||'',rows:d.rows||[],dxf:d.dxf||null,p:{sheetL:p.sheetL,sheetW:p.sheetW,kerf:p.kerf,trim:p.trim,risk:p.risk,margin:p.margin},
+  sections:[{name:'Design & workshop',lines:[{type:'item',code:'DESIGN',qty:p.design},{type:'item',code:'SHOP',qty:p.shop},{type:'item',code:'FINISH',qty:1},{type:'item',code:'DELIVERY',qty:1}]},
+   ...(hw.length?[{name:'Hardware & extras',lines:hw}]:[]),{name:'Installation',lines:[{type:'item',code:'INSTALL',qty:p.install}]}]}
+}
+// Timber bought in stock lengths: a Prices row with a Length (mm) and unit 'length' (price per length) or 'm' (price per metre).
+// Cuts are packed longest first into as few lengths as possible, allowing a saw kerf per cut and a trim to square the ends.
+const TIMBER={kerf:4,trim:20,pieces:500};
+function timberStock(r,code){
+ if(!r||!(r.l>0)||!['length','m'].includes(r.u)||!Number.isFinite(r.price))throw Error('For timber, give '+code+' a Length (mm) and the unit length or m in Prices.');
+ return {stock:r.l,each:r.u==='m'?r.price*r.l/1000:r.price}
+}
+function timberPack(cuts,stock,code){
+ if(!Array.isArray(cuts)||!cuts.length)throw Error('Add the cut lengths for '+code+'.');
+ const pieces=[];
+ for(const c of cuts){
+  if(!Number.isInteger(c.qty)||c.qty<1)throw Error('Check the quantity of '+(c.name||c.len+' mm')+' in '+code+'.');
+  if(!(c.len>0))throw Error('Check the cut lengths for '+code+'.');
+  if(c.len>stock-TIMBER.trim)throw Error((c.name||'A cut')+' at '+c.len+' mm is longer than '+code+' ('+stock+' mm less '+TIMBER.trim+' mm trim). Choose a longer stock length or split it.');
+  for(let i=0;i<c.qty;i++)pieces.push({n:String(c.name||''),len:c.len})}
+ if(pieces.length>TIMBER.pieces)throw Error('More than '+TIMBER.pieces+' pieces of '+code+'. Split the line.');
+ pieces.sort((a,b)=>b.len-a.len);
+ const lengths=[];
+ for(const p of pieces){
+  const room=stock-TIMBER.trim,fit=lengths.find(l=>l.used+p.len+TIMBER.kerf<=room+TIMBER.kerf);
+  if(fit){fit.cuts.push(p);fit.used+=p.len+TIMBER.kerf}else lengths.push({cuts:[p],used:p.len+TIMBER.kerf})}
+ return lengths.map(l=>({cuts:l.cuts,off:Math.max(0,Math.round((stock-TIMBER.trim-l.used+TIMBER.kerf)*10)/10)}))
+}
+// Price one line. rates: the parsed price list.
+function linePrice(l,rates){
+ if(l.type==='timber'){
+  const r=rates.get(l.code),{stock,each}=timberStock(r,l.code),lengths=timberPack(l.cuts,stock,l.code);
+  return {code:l.code,name:r.n||l.code,qty:lengths.length,unit:'length',amount:Math.round(lengths.length*each*100)/100,ok:r.ok,supplier:r.s||'',sku:r.k||'',stock,lengths}}
+ if(l.type==='allowance'){
+  if(!Number.isFinite(l.cost)||!Number.isFinite(l.markup??0))throw Error('Check the cost of '+(l.name||'the allowance'));
+  return {code:'ALLOW',name:String(l.name||'Allowance'),qty:1,unit:'job',amount:Math.round(l.cost*(1+(l.markup||0)/100)*100)/100,ok:true}}
+ const r=rates.get(l.code);
+ if(!r||!Number.isFinite(r.price))throw Error('Add a price for '+l.code+' to Prices, or choose another item.');
+ if(!Number.isFinite(l.qty))throw Error('Check the quantity for '+l.code);
+ return {code:l.code,name:r.n||l.code,qty:l.qty,unit:r.u,amount:Math.round(l.qty*r.price*100)/100,ok:r.ok,supplier:r.s||'',sku:r.k||''}
+}
+// What to order for an estimate: materials and hardware from its standard lines (not options, labour or allowances), grouped by supplier.
+// Timber is ordered in stock lengths. Lines with the same code are added together.
+function supplierOrder(cost){
+ const skip=['OVERHEAD','ALLOW','DELIVERY'],out=new Map();
+ for(const i of cost.items){
+  if(skip.includes(i.code)||i.unit==='hour'||!(i.qty>0))continue;
+  const key=i.code+'|'+(i.stock||''),o=out.get(key);
+  if(o){o.qty+=i.qty;o.amount+=i.amount;if(!o.sections.includes(i.section))o.sections.push(i.section)}
+  else out.set(key,{supplier:i.supplier||'',sku:i.sku||'',code:i.code,name:i.name||i.code,unit:i.unit,stock:i.stock||null,qty:i.qty,amount:i.amount,sections:[i.section]})}
+ return [...out.values()].map(o=>({...o,qty:Math.round(o.qty*1000)/1000,amount:Math.round(o.amount*100)/100})).sort((a,b)=>(!a.supplier-!b.supplier)||a.supplier.localeCompare(b.supplier)||a.code.localeCompare(b.code))
+}
+// e: estimate design; m: nested cut list (importBuild) or null.
+function estimateCost(e,m,rates){
+ const p=e.p,k=(1+p.risk/100)/(1-p.margin/100),items=[],options=[],r2=v=>Math.round(v*100)/100;let sample=false;
+ const add=(it,section,optional,at)=>{if(!it.ok)sample=true;delete it.ok;if(!it.qty&&!it.amount)return;
+  if(optional)options.push({...it,section,price:r2(it.amount*k),line:at});else items.push({...it,section})};
+ if(m&&m.parts.length){
+  for(const t of [...new Set(m.sheets.map(s=>s.t))].sort((a,b)=>b-a)){
+   const code='PLY'+String(t).padStart(2,'0'),r=rates.get(code);
+   if(!r||r.u!=='sheet'||!Number.isFinite(r.price))throw Error('Add a '+code+' row (unit sheet) to Prices for the '+t+' mm parts.');
+   if(r.h!==t||r.l!==p.sheetL||r.w!==p.sheetW)throw Error('Match '+code+' dimensions to the selected stock.');
+   add({...linePrice({type:'item',code,qty:m.sheets.filter(s=>s.t===t).length},rates)},'CNC panels')}
+  add(linePrice({type:'item',code:'CUT',qty:1},rates),'CNC panels')}
+ e.sections.forEach((s,si)=>s.lines.forEach((l,li)=>add(linePrice(l,rates),s.name,!!l.optional,[si,li])));
+ add(linePrice({type:'item',code:'OVERHEAD',qty:1},rates),'');
+ const base=items.reduce((a,b)=>a+b.amount,0),overhead=items.filter(i=>!i.section).reduce((a,b)=>a+b.amount,0),loaded=base*(1+p.risk/100),price=loaded/(1-p.margin/100);
+ // Section prices for the quotation: overhead shared in proportion to each section's cost.
+ const names=[...new Set(items.filter(i=>i.section).map(i=>i.section))],own=base-overhead;
+ const sections=names.map(n=>{const c=items.filter(i=>i.section===n).reduce((a,b)=>a+b.amount,0);return {name:n,price:r2((c+(own?overhead*c/own:0))*k)}});
+ if(sections.length)sections.at(-1).price=r2(sections.at(-1).price+r2(price)-sections.reduce((a,b)=>a+b.price,0));
+ const hours=items.filter(i=>i.unit==='hour').reduce((a,b)=>a+b.qty,0);
+ return {items,options,sections,base,loaded,price,sample,hours}
 }
 function fsParse(raw){
  const lines=[];let row=[],v='',q=false;
@@ -80,7 +333,7 @@ function fsParse(raw){
 const el=id=>document.getElementById(id);
 let rates=null,current=null;
 for(const [i,[key,label,value,min,max]] of fields.entries()){
- el(i<16?'dims':'hours').insertAdjacentHTML('beforeend','<label>'+label+'<input type="number" id="'+key+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+(i>=16||key==='kerf'?0.1:1)+'"></label>')
+ el(['design','shop','install','risk','margin'].includes(key)?'hours':'dims').insertAdjacentHTML('beforeend','<label>'+label+'<input type="number" id="'+key+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+(['design','shop','install','risk','margin','kerf'].includes(key)?0.1:1)+'"></label>')
 }
 function draw(){
  current=null;el('pack').hidden=true;el('error').textContent='';
@@ -88,9 +341,9 @@ function draw(){
  let p={},ref=el('ref').value.trim();if(!/^[a-z0-9][a-z0-9_-]{0,49}$/i.test(ref))throw Error('Use letters, numbers, hyphens or underscores for the job revision.');
  for(let [key,label] of fields){let v=el(key);if(!v.value||!v.checkValidity()){if(['design','install','shop','risk','margin'].includes(key)){el('pack').hidden=false;el('lines').innerHTML='';el('maps').innerHTML=el('cut').innerHTML=el('summary').textContent=el('view').textContent=el('total').textContent='';el('csv').disabled=el('mail').disabled=true}throw Error('Check '+label)};p[key]=+v.value}
  let m=build(p);current={p,m,ref};el("csv").disabled=el("mail").disabled=false;el('summary').textContent=ref+' · '+(p.left+p.centre+p.right)+' mm wide · '+m.parts.length+' panels · '+m.sheets.length+' sheets';
- el('view').textContent=[18,12,6].map(t=>m.sheets.filter(sh=>sh.t===t).length+' × '+t+' mm ply').join('   /   ')+'   ·   '+p.length+' × '+p.width+' stock   ·   '+p.kerf+' kerf   ·   '+p.trim+' trim';
+ el('view').textContent=[18,12,6].map(t=>m.sheets.filter(sh=>sh.t===t).length+' × '+t+' mm ply').join('   /   ')+'   ·   '+p.sheetL+' × '+p.sheetW+' stock   ·   '+p.kerf+' kerf   ·   '+p.trim+' trim';
  el('cut').innerHTML='<table><tr><th>ID</th><th>Part</th><th>Ply</th><th>A × B mm</th><th>Sheet</th></tr>'+m.parts.map(v=>'<tr><td>'+v.id+'</td><td>'+v.name+'</td><td>'+v.t+'</td><td>'+v.a+' × '+v.d+'</td><td>'+v.sheet+'</td></tr>').join('')+'</table>';
- el('maps').innerHTML=m.sheets.map(sh=>'<figure><b>'+ref+' / Sheet '+sh.id+' · '+sh.t+' mm · Grain →</b><svg viewBox="0 0 '+p.length+' '+p.width+'" style="background:#e8e5dd">'+sh.items.map(v=>'<rect fill="#dfc6a6" stroke="#242522" stroke-width="2" x="'+v.x+'" y="'+v.y+'" width="'+v.a+'" height="'+v.d+'"/><text text-anchor="middle" x="'+(v.x+v.a/2)+'" y="'+(v.y+v.d/2)+'" dominant-baseline="middle" font-size="'+Math.min(48,v.d/2,v.a/3)+'">'+v.id+'</text>').join('')+'</svg><small>RFQ only · Do not cut · '+p.length+' × '+p.width+' mm</small></figure>').join('');
+ el('maps').innerHTML=m.sheets.map(sh=>'<figure><b>'+ref+' / Sheet '+sh.id+' · '+sh.t+' mm · Grain →</b><svg viewBox="0 0 '+p.sheetL+' '+p.sheetW+'" style="background:#e8e5dd">'+sh.items.map(v=>'<rect fill="#dfc6a6" stroke="#242522" stroke-width="2" x="'+v.x+'" y="'+v.y+'" width="'+v.a+'" height="'+v.d+'"/><text text-anchor="middle" x="'+(v.x+v.a/2)+'" y="'+(v.y+v.d/2)+'" dominant-baseline="middle" font-size="'+Math.min(48,v.d/2,v.a/3)+'">'+v.id+'</text>').join('')+'</svg><small>RFQ only · Do not cut · '+p.sheetL+' × '+p.sheetW+' mm</small></figure>').join('');
  el('pack').hidden=false;el('lines').innerHTML='';el('total').textContent='Load Prices CSV to calculate costs.';
  if(rates){let c=cost(p,m,rates,el('mode').value);el('total').textContent=(c.sample?'SAMPLE':'CHECKED RATES')+'   /   Cost incl. contingency $'+c.loaded.toFixed(2)+'   /   Target before GST $'+c.price.toFixed(2);
  el('lines').innerHTML='<table><tr><th>Code</th><th>Quantity</th><th>Cost AUD</th></tr>'+c.items.map(i=>'<tr><td>'+i.code+'</td><td>'+i.qty+'</td><td>'+i.amount.toFixed(2)+'</td></tr>').join('')+'</table>'}
@@ -98,7 +351,7 @@ function draw(){
 }
 function download(name,data,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 function draft(m,ref,p){
- const msg='Hi,\r\n\r\nPlease quote the attached '+m.parts.length+' plywood blanks for '+ref+', delivered to St Kilda VIC 3182. Pricing only. Do not cut or order.\r\nPlease itemise sheets, cutting, freight and GST, with grade, lead time and quote validity. Stock assumption '+p.length+' x '+p.width+' mm. A follows the grain. All edges raw. Please optimise nesting. No assembly or installation.\r\n\r\nThanks,\r\nFurnell Strinati';
+ const msg='Hi,\r\n\r\nPlease quote the attached '+m.parts.length+' plywood blanks for '+ref+', delivered to St Kilda VIC 3182. Pricing only. Do not cut or order.\r\nPlease itemise sheets, cutting, freight and GST, with grade, lead time and quote validity. Stock assumption '+p.sheetL+' x '+p.sheetW+' mm. A follows the grain. All edges raw. Please optimise nesting. No assembly or installation.\r\n\r\nThanks,\r\nFurnell Strinati';
  return ['X-Unsent: 1','Subject: RFQ only - '+ref+' - St Kilda plywood cutting','MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="FS02pack"','','--FS02pack','Content-Type: text/plain; charset=utf-8','',msg,'--FS02pack','Content-Type: text/csv; charset=utf-8','Content-Disposition: attachment; filename="'+ref+'-RFQ.csv"','',cutCSV(m,ref),'--FS02pack--',''].join('\r\n')
 }
 el('csv').onclick=()=>download(current.ref+'-RFQ.csv',cutCSV(current.m,current.ref),'text/csv');
