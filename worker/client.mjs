@@ -2,7 +2,7 @@ import "../dist/geometry.js";
 import { build } from "../dist/engines.mjs";
 import { check } from "./auth.mjs";
 import { records } from "./records.mjs";
-import { readFlow } from "./flow.mjs";
+import { readFlow, depositRate } from "./flow.mjs";
 import { pdf } from "./quote.mjs";
 import { read } from "./blobs.mjs";
 // The client's view of one quotation, reached by an unguessable link that a
@@ -79,7 +79,7 @@ function view(token, q) {
     fs02 = b.product === "FS02",
     custom = b.product === "CUSTOM",
     est = custom && snap.design?.kind === "estimate" ? snap.design.cost : null,
-    deposit = Number.isFinite(+snap.rates?.deposit) && snap.rates.deposit !== "" ? +snap.rates.deposit : 0.5;
+    deposit = depositRate(snap.rates);
   // Custom work: the SketchUp model in 3D when there is one, with the attached image as the fallback.
   const still = snap.design?.image ? '<figure><img src="/q/' + token + '/image" alt="' + esc(snap.design.image.name) + '"></figure>' : "";
   const picture = fs02
@@ -104,6 +104,7 @@ function view(token, q) {
     : est
       ? [...est.sections.map((x) => [x.name, aud(x.price)]), ["Material", b.material + (b.finish ? " · " + b.finish : "")]]
       : [["Material", b.material]];
+  if (!b.verified) scope.push(["Sizes", "Subject to site measure before manufacture"]);
   const rows = (list) => list.map(([k, v]) => '<div class="row"><span>' + esc(k) + "</span><b>" + esc(v) + "</b></div>").join("");
   const chosen = new Set((done?.options || []).map((o) => o.i));
   const optionList = options.length
@@ -132,7 +133,8 @@ function view(token, q) {
       ? ""
       : '<section><h2>Accept this quotation</h2><form id="accept"><p><label>Your full name<br><input type="text" name="name" maxlength="80" required autocomplete="name"></label></p>' +
         '<p><label><input type="checkbox" name="agree" required> I accept this quotation' + (options.length ? " with the options ticked above" : "") +
-        ", and a " + Math.round(deposit * 100) + "% deposit on acceptance with the balance on installation.</label></p>" +
+        ", and a " + Math.round(deposit * 100) + "% deposit on acceptance with the balance on installation" +
+        (b.verified ? "" : ", subject to a site measure before manufacture") + ".</label></p>" +
         '<button>Accept quotation</button> <span id="msg" role="status"></span></form></section>';
   const script =
     "<script>(()=>{const gst=" + gst + ",base=" + snap.amount + ",f=n=>'$'+n.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});" +

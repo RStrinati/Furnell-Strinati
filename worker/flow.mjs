@@ -3,14 +3,32 @@ import { check } from "./auth.mjs";
 // in column F of 'Studio Projects'. Steps run strictly in order; each gate is
 // checked here so the dashboard and the server agree on what comes next.
 export const STEPS = [
-  ["accept", "Client accepted quotation", "Accepted"],
-  ["release", "Released for manufacture", "Released"],
-  ["ordered", "CNC cutting ordered", "Fabrication"],
-  ["collected", "Parts collected and checked", "Fabrication"],
-  ["assembled", "Assembled and quality checked", "Ready to install"],
+  ["accept", "Client accepted quotation", "Deposit & measure"],
+  ["measure", "Site measured and sizes confirmed", "Deposit & measure"],
+  ["release", "Released for manufacture", "In production"],
+  ["ordered", "CNC cutting ordered", "In production"],
+  ["collected", "Parts collected and checked", "In production"],
+  ["assembled", "Assembled and quality checked", "In production"],
   ["installed", "Installed and handed over", "Installed"],
-  ["complete", "Paid in full and closed", "Complete"],
+  ["complete", "Paid in full and closed", "Closed"],
 ];
+// One stage list for Studio and the Jobs register. Each stage is one thing the
+// job waits for. Older names (Studio's eleven stages) are read as their new stage.
+export const STAGES = ["Enquiry", "Consultation", "Quoting", "Quote sent", "Deposit & measure", "In production", "Installed", "Closed"];
+const LEGACY = {
+  "Design brief": "Quoting",
+  Design: "Quoting",
+  "Formal quotation": "Quote sent",
+  Accepted: "Deposit & measure",
+  Released: "In production",
+  Fabrication: "In production",
+  "Ready to install": "In production",
+  Complete: "Closed",
+};
+export const phase = (stage) => LEGACY[stage] || stage || "";
+// Deposit on acceptance: Studio Rates `deposit` (a fraction), or 10%.
+export const depositRate = (rates) =>
+  Number.isFinite(+rates?.deposit) && rates.deposit !== "" && rates.deposit != null ? +rates.deposit : 0.1;
 const r2 = (v) => Math.round(v * 100) / 100;
 export function readFlow(cell) {
   if (!cell) return { steps: {}, invoices: [] };
@@ -28,8 +46,10 @@ const same = (a, b, eq) => !!a && !!b && eq(a, b);
 const core = (d) =>
   d?.kind === "estimate" ? { p: d.p, sections: d.sections, rows: d.rows, dxf: d.dxf, image: d.image, model3d: d.model3d, drawings: d.drawings } : (d?.p ?? d);
 // c: { test, brief, design, history: [{ref,status}], snapshot(ref), equal(a,b) }
+// Jobs released before the measure step existed count it as done.
+const did = (f, k) => f.steps[k] || (k === "measure" && f.steps.release ? { ...f.steps.release, note: "Measured before release" } : null);
 export function nextStep(f, c) {
-  const i = STEPS.findIndex(([k]) => !f.steps[k]);
+  const i = STEPS.findIndex(([k]) => !did(f, k));
   if (i < 0) return null;
   const [key, label, stage] = STEPS[i],
     blocked = [];
@@ -45,7 +65,6 @@ export function nextStep(f, c) {
   if (key === "release") {
     const snap = c.snapshot(f.accepted.ref);
     if (!["FS02", "CUSTOM"].includes(c.brief.product)) blocked.push("Release is set up for F/S 02 and imported designs only");
-    if (!c.brief.verified) blocked.push("Verify the site dimensions in the brief");
     if (f.invoices.some((v) => v.kind === "Deposit" && !v.paid)) blocked.push("Record the deposit payment");
     if (!same(core(snap?.design), core(c.design), c.equal)) blocked.push("The design no longer matches the accepted quotation");
     if (!c.test && snap?.sample) blocked.push("Supplier rates are unverified");
@@ -83,7 +102,7 @@ export function advance(f, c, d, email) {
   g.steps[n.key] = { at, by: email, note };
   if (n.key === "accept") {
     const snap = c.snapshot(n.ref),
-      pct = Number.isFinite(+snap.rates.deposit) && snap.rates.deposit !== "" ? +snap.rates.deposit : 0.5;
+      pct = depositRate(snap.rates);
     check(pct > 0 && pct <= 1, "Check the deposit rate in Studio Rates", 409);
     g.accepted = { ref: n.ref, amount: snap.amount, gst: snap.gst, total: r2(snap.amount + snap.gst) };
     const amount = r2(snap.amount * pct);
@@ -162,10 +181,10 @@ export function decideVariation(f, no, d, email, snap, approve) {
 }
 export function status(f, c) {
   return {
-    stage: f.stage || "",
+    stage: phase(f.stage),
     accepted: f.accepted || null,
     released: !!f.steps.release,
-    steps: STEPS.map(([key, label]) => ({ key, label, done: f.steps[key] || null })),
+    steps: STEPS.map(([key, label]) => ({ key, label, done: did(f, key) })),
     next: nextStep(f, c),
     invoices: f.invoices,
     variations: f.variations || [],

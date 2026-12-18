@@ -14,7 +14,7 @@ import {
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 import { appointments, calendar } from "./calendar.mjs";
 import { archive, pdf, record, invoicePdf, variationPdf } from "./quote.mjs";
-import { readFlow, advance, pay, status, addVariation, decideVariation } from "./flow.mjs";
+import { readFlow, advance, pay, status, addVariation, decideVariation, phase } from "./flow.mjs";
 import { workshop } from "./pack.mjs";
 import { records, fit } from "./records.mjs";
 import { receive, read as readBlob, ref as blobRef } from "./blobs.mjs";
@@ -122,8 +122,11 @@ export async function operations(api, store, e, path, d, email) {
     return valid.map((r) => ({
       id: r[0],
       client: r[2],
-      stage: r[7],
+      stage: phase(r[7]),
       owner: r[8],
+      next: r[9] || "",
+      due: r[10] || "",
+      suburb: r[5] || "",
       test: isTest(r),
     }));
   const job = valid.find((r) => r[0] === id);
@@ -326,7 +329,7 @@ export async function operations(api, store, e, path, d, email) {
       delete l.optional;
     }
     const model = importStudy(brief, next, (await getRates()).stockRows);
-    return save(brief, model, "Design");
+    return save(brief, model, "Quoting");
   }
   // Variations after acceptance: priced with the accepted quotation's
   // contingency and margin and the current price list.
@@ -352,7 +355,7 @@ export async function operations(api, store, e, path, d, email) {
         flow: row?.[5],
       },
       !isTest(job) &&
-        ["Enquiry", "Consultation", "Design brief", "Design"].includes(job[7])
+        ["Enquiry", "Consultation", "Quoting"].includes(phase(job[7]))
         ? stage
         : null,
     );
@@ -378,13 +381,13 @@ export async function operations(api, store, e, path, d, email) {
         "material",
       ].every((k) => brief[k] === d.brief[k])
     )
-      return save(d.brief, design, "Design");
+      return save(d.brief, design, "Quoting");
     check(
       !design || d.reset === true,
       "Confirm resetting the working design",
       409,
     );
-    return save(d.brief, null, "Design brief");
+    return save(d.brief, null, "Quoting");
   }
   const info = {
     id,
@@ -397,7 +400,11 @@ export async function operations(api, store, e, path, d, email) {
     phone: job[4],
     address: job[5],
     notes: job[16],
-    stage: job[7],
+    stage: phase(job[7]),
+    owner: job[8] || "",
+    nextAction: job[9] || "",
+    due: job[10] || "",
+    received: job[1] || "",
     history: history.map((r) => ({ ref: r[0], status: r[5], total: r[8] })),
     synced,
   };
@@ -422,7 +429,7 @@ export async function operations(api, store, e, path, d, email) {
     p.centre = b.width - p.left - p.right;
     const model = study(b, p, s);
     if (equal(brief, b) && equal(design, model)) return { version };
-    return save(b, model, "Design");
+    return save(b, model, "Quoting");
   }
   if (!brief) {
     check(action === "project", "Save a brief first");
@@ -518,7 +525,7 @@ export async function operations(api, store, e, path, d, email) {
       model = d.model;
     }
     if (equal(design, model)) return { version };
-    return save(brief, model, "Design");
+    return save(brief, model, "Quoting");
   }
   check(design, "Save a design first");
   const rev = Math.max(0, ...history.map((r) => Number(r[1]) || 0)) + 1;
@@ -585,10 +592,9 @@ export async function operations(api, store, e, path, d, email) {
         +previous[1] === rev - 1 &&
         d.confirm === ref &&
         !isTest(job) &&
-        brief.verified &&
         !snap.sample &&
         rates.identity === 1,
-      "Issue blocked. Check test status, approval, site, supplier rates and identity.",
+      "Issue blocked. Check test status, approval, supplier rates and identity.",
       403,
     );
     const old = JSON.parse(previous[13]);
@@ -609,7 +615,7 @@ export async function operations(api, store, e, path, d, email) {
       12: url,
       13: JSON.stringify({ ...old, approvedBy: email }),
     });
-    db.stage(id, "Formal quotation");
+    db.stage(id, "Quote sent");
     return done({ ref });
   }
   check(false, "Unknown operation", 404);

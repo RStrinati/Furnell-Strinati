@@ -1,4 +1,5 @@
 import { check, origin } from "./auth.mjs";
+import { depositRate } from "./flow.mjs";
 function writer() {
   let stream = "0.14 0.19 0.16 rg 40 730 515 3 re f\n";
   const line = (y, t, size = 12, x = 42) => {
@@ -102,7 +103,7 @@ export function pdf(s, issued = false) {
   const { ref, client, brief: b, amount, gst, date } = s;
   const { line, done } = writer(),
     r = s.rates || {},
-    deposit = Number.isFinite(+r.deposit) && r.deposit !== "" ? +r.deposit : 0.5,
+    deposit = depositRate(r),
     validity = Number.isFinite(+r.validity) && r.validity !== "" ? +r.validity : 30;
   line(768, "F/S     FURNELL STRINATI", 22);
   line(
@@ -129,7 +130,7 @@ export function pdf(s, issued = false) {
       ? b.width + " mm wide"
       : [b.width, b.height, b.depth].join(" x ") + " mm") +
       "   /   " +
-      (b.verified ? "Measurements checked" : "Provisional dimensions"),
+      (b.verified ? "Measurements checked" : "Subject to site measure"),
   );
   if (b.product === "CUSTOM")
     line(
@@ -214,8 +215,10 @@ export function pdf(s, issued = false) {
   line(
     110,
     issued
-      ? "Subject to the agreed scope and written terms."
-      : "Indicative pricing. Confirm site dimensions, supply and terms before acceptance.",
+      ? b.verified
+        ? "Subject to the agreed scope and written terms."
+        : "Subject to site measure before manufacture, the agreed scope and written terms."
+      : "Indicative pricing, subject to site measure. Confirm supply and terms before acceptance.",
     11,
   );
   line(75, business(r), 10);

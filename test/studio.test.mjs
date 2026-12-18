@@ -543,13 +543,18 @@ test("F/S 02 delivery: accept, deposit, release, fabrication, final invoice, clo
   y = await go("project/" + id);
   const [deposit] = y.flow.invoices;
   assert.equal(deposit.no, id + "-I1");
-  assert.equal(deposit.amount, 2585);
+  assert.equal(deposit.amount, 517); // 10% default deposit
+  assert.equal(y.flow.next.key, "measure");
+  assert.equal(y.flow.next.blocked, "");
+  await go("progress/" + id, { version: 3, step: "measure", confirm: true, note: "2195 wide on site" });
+  y = await go("project/" + id);
+  assert.equal(y.flow.next.key, "release");
   assert.match(y.flow.next.blocked, /deposit/);
   const pdf = await (await go("invoice/" + id + "/" + deposit.no)).text();
   assert.match(pdf, /TEST INVOICE/);
-  assert.match(pdf, /2,585.00/);
-  await go("paid/" + id + "/" + deposit.no, { version: 3, confirm: deposit.no });
-  let v = 4;
+  assert.match(pdf, /AUD 517.00/);
+  await go("paid/" + id + "/" + deposit.no, { version: 4, confirm: deposit.no });
+  let v = 5;
   for (const step of ["release", "ordered", "collected", "assembled", "installed"])
     await go("progress/" + id, { version: v++, step, confirm: true });
   y = await go("project/" + id);
@@ -572,7 +577,7 @@ test("F/S 02 delivery: accept, deposit, release, fabrication, final invoice, clo
   await go("progress/" + id, { version: v++, step: "complete", confirm: true });
   y = await go("project/" + id);
   assert.equal(y.flow.next, null);
-  assert.equal(y.flow.stage, "Complete");
+  assert.equal(y.flow.stage, "Closed");
   assert.ok(y.flow.steps.every((s) => s.done));
   // Test projects never move the live Jobs register.
   assert.equal(sheets.Jobs[1][7], "Consultation");
@@ -745,7 +750,7 @@ test("records live in Studio's SQLite; Sheets is a mirror that catches up", asyn
   await go("configure/" + K2, { version: 3, brief: b, tune: {} });
   assert.equal(sheets["Studio Projects"][1][1], 4);
   assert.ok(JSON.parse(sheets["Studio Projects"][1][3]).p);
-  assert.equal(sheets.Jobs[2][7], "Design");
+  assert.equal(sheets.Jobs[2][7], "Quoting");
   // Google down: the save still lands, with a warning; the next request catches up.
   let down = true;
   const realWrite = api;
@@ -880,7 +885,7 @@ test("custom imported design: cut list + DXF through quote, release and workshop
   // Not a test job: accept needs an issued quote, so record the steps directly
   // on the flow with test rules by checking release is allowed for CUSTOM.
   const { nextStep } = await import("../worker/flow.mjs");
-  const blocked = nextStep({ steps: { accept: { at: "x" } }, invoices: [{ kind: "Deposit", paid: { at: "x" } }], accepted: { ref: R1 } }, { test: false, brief: b, design: y.design, history: [{ ref: R1, status: "Issued" }], snapshot: () => null, equal: () => true });
+  const blocked = nextStep({ steps: { accept: { at: "x" }, measure: { at: "x" } }, invoices: [{ kind: "Deposit", paid: { at: "x" } }], accepted: { ref: R1 } }, { test: false, brief: b, design: y.design, history: [{ ref: R1, status: "Issued" }], snapshot: () => null, equal: () => true });
   assert.doesNotMatch(String(blocked?.blocked || ""), /F\/S 02/);
   const parts = await (await go("parts/" + K + "/" + R1)).text();
   assert.equal(parts.trim().split("\n").length, 9);
@@ -936,7 +941,7 @@ test("custom estimate: sections, allowances and options price, quote and pack wi
   const { nextStep } = await import("../worker/flow.mjs");
   const snap = JSON.parse(sheets.Quotes.find((r) => r[0] === R1)[13]);
   const changed = { ...y.design, sections: [...y.design.sections, { name: "More", lines: [{ type: "item", code: "RUNNER", qty: 1 }] }] };
-  const n = nextStep({ steps: { accept: { at: "x" } }, invoices: [], accepted: { ref: R1 } }, { test: true, brief: b, design: changed, history: [], snapshot: () => snap, equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  const n = nextStep({ steps: { accept: { at: "x" }, measure: { at: "x" } }, invoices: [], accepted: { ref: R1 } }, { test: true, brief: b, design: changed, history: [], snapshot: () => snap, equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   assert.match(n.blocked, /no longer matches/);
 });
 
@@ -975,7 +980,7 @@ test("variations after acceptance: priced, approved into the balance, or invoice
   // Through to installed: the balance includes V1.
   const dep = y.flow.invoices[0];
   await go("paid/" + id + "/" + dep.no, { version: y.version, confirm: dep.no });
-  for (const step of ["release", "ordered", "collected", "assembled"]) {
+  for (const step of ["measure", "release", "ordered", "collected", "assembled"]) {
     y = await go("project/" + id);
     await go("progress/" + id, { version: y.version, step, confirm: true });
   }
@@ -1350,8 +1355,30 @@ test("custom job on the test project: accept, deposit, release; released DXF is 
   const z = await go("project/" + id);
   const deposit = z.flow.invoices[0].no;
   await go("paid/" + id + "/" + deposit, { version: 3, confirm: deposit });
-  await go("progress/" + id, { version: 4, step: "release", confirm: true });
+  await go("progress/" + id, { version: 4, step: "measure", confirm: true });
+  await go("progress/" + id, { version: 5, step: "release", confirm: true });
   const released = await go("cnc/" + id + "/" + R1);
   assert.equal(await released.text(), dxf);
   assert.match(released.headers.get("content-disposition"), /K-0001-R1-unit\.dxf/);
+});
+import { pdf as quotePdf } from "../worker/quote.mjs";
+import { phase, STAGES, depositRate } from "../worker/flow.mjs";
+test("one stage list: older stage names read as the eight stages", () => {
+  assert.deepEqual(STAGES, ["Enquiry", "Consultation", "Quoting", "Quote sent", "Deposit & measure", "In production", "Installed", "Closed"]);
+  for (const [old, now] of [["Design brief", "Quoting"], ["Design", "Quoting"], ["Formal quotation", "Quote sent"], ["Accepted", "Deposit & measure"], ["Released", "In production"], ["Fabrication", "In production"], ["Ready to install", "In production"], ["Complete", "Closed"], ["Consultation", "Consultation"], ["", ""]])
+    assert.equal(phase(old), now);
+});
+test("quotes are subject to site measure until the site is measured; deposit defaults to 10%", () => {
+  assert.equal(depositRate({}), 0.1);
+  assert.equal(depositRate({ deposit: "" }), 0.1);
+  assert.equal(depositRate({ deposit: 0.25 }), 0.25);
+  const s = { ref: "K-0002-R1", client: "Test", brief: { product: "FS02", layout: "desk", width: 1800, led: false, verified: false, desktop: 750 }, amount: 4000, gst: 0, date: "2026-12-18", rates: {} };
+  const text = (x) => (typeof x === "string" ? x : new TextDecoder().decode(x));
+  const issued = text(quotePdf(s, true));
+  assert.match(issued, /Subject to site measure/);
+  assert.match(issued, /Subject to site measure before manufacture/);
+  assert.match(issued, /10% deposit on acceptance/);
+  const measured = text(quotePdf({ ...s, brief: { ...s.brief, verified: true } }, true));
+  assert.doesNotMatch(measured, /site measure/);
+  assert.match(measured, /Measurements checked/);
 });
