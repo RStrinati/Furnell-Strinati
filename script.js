@@ -16,11 +16,10 @@ const CONFIGURATIONS = {
   unsure: 'Not sure yet',
 };
 const FINISHES = {
-  oak: ['Natural oak', 'A warm grain for long cabinet fronts and open shelves.'],
-  moss: ['Moss green', 'A softened green that brings a little of the outside in. Pair with warm timber and simple, understated hardware.'],
-  clay: ['Terracotta', 'An earthy, sun-warmed colour with plenty of personality. Use it inside a shelving recess or behind open display shelves.'],
-  chalk: ['Chalk', 'A soft neutral that lets light and texture do the talking. Consider warm timber details for a little contrast.'],
-  ink: ['Ink blue', 'Deep, calm and quietly confident. A rich colour direction to explore alongside pale timber and natural finishes.'],
+  ply: ['Birch plywood', 'Birch plywood with a natural oil finish.'],
+  white: ['White melamine', 'White melamine with white edging.'],
+  oak: ['Oak board', 'Oak board with oak edging.'],
+  mdf: ['Painted MDF', 'Painted MDF in your colour.'],
 };
 const EQUIPMENT = { monitor: 'monitor', laptop: 'laptop', printer: 'printer', other: 'other equipment' };
 const CITIES = { melbourne: 'Melbourne', sydney: 'Sydney' };
@@ -67,7 +66,7 @@ function enquiryComments(input, campaign) {
   if (s.city) lines.push('City: ' + CITIES[s.city]);
   if (s.configuration) lines.push('Configuration: ' + CONFIGURATIONS[s.configuration]);
   if (s.delivery) lines.push('Delivery: ' + DELIVERY[s.delivery]);
-  if (s.finish) lines.push('Finish direction: ' + FINISHES[s.finish][0] + ' (final choice from a physical board)');
+  if (s.finish) lines.push('Finish: ' + FINISHES[s.finish][0]);
   if (s.width || s.height)
     lines.push('Approximate wall space: ' + (s.width ? s.width + ' mm wide' : 'width unknown') + ' x ' + (s.height ? s.height + ' mm high' : 'height unknown'));
   if (s.equipment.length) lines.push('Equipment to house: ' + s.equipment.map((e) => EQUIPMENT[e]).join(', '));
@@ -168,6 +167,7 @@ if (typeof document !== 'undefined') {
   }
   if (CITIES[query.get('city')]) save({ city: query.get('city') });
   if (MODELS[query.get('model')]) save({ configuration: query.get('model') });
+  if (['desk', 'storage', 'wall'].includes(query.get('config'))) save({ configuration: query.get('config') });
   document.querySelectorAll('[data-city-label]').forEach((el) => {
     const city = load().city;
     if (city) { el.textContent = ' · ' + CITIES[city]; el.hidden = false; }
@@ -261,13 +261,14 @@ if (typeof document !== 'undefined') {
   const form = document.getElementById('configure-form');
   if (form) {
     const s = load();
-    if (s.configuration) form.querySelector(`[name=configuration][value=${s.configuration}]`).checked = true;
-    if (s.finish) form.finish.value = s.finish;
+    const pick = s.configuration && form.querySelector(`[name=configuration][value=${s.configuration}]`);
+    if (pick) pick.checked = true;
+    if (s.finish && form.elements.finish) form.elements.finish.value = s.finish;
     if (s.city && form.elements.city) form.elements.city.value = s.city;
     if (s.delivery && form.elements.delivery) form.elements.delivery.value = s.delivery;
-    if (s.width) form.width.value = s.width;
-    if (s.height) form.height.value = s.height;
-    s.equipment.forEach((e) => { form.querySelector(`[name=equipment][value=${e}]`).checked = true; });
+    if (s.width && form.elements.width) form.elements.width.value = s.width;
+    if (s.height && form.elements.height) form.elements.height.value = s.height;
+    s.equipment.forEach((e) => { const box = form.querySelector(`[name=equipment][value=${e}]`); if (box) box.checked = true; });
     form.addEventListener('change', (event) => {
       const data = new FormData(form);
       const next = save({
@@ -275,7 +276,7 @@ if (typeof document !== 'undefined') {
         finish: data.get('finish'),
         width: data.get('width'),
         height: data.get('height'),
-        equipment: data.getAll('equipment'),
+        equipment: form.querySelector('[name=equipment]') ? data.getAll('equipment') : load().equipment,
         city: data.get('city'),
         delivery: data.get('delivery'),
       });
@@ -285,9 +286,33 @@ if (typeof document !== 'undefined') {
     form.addEventListener('submit', (event) => event.preventDefault());
   }
   const drawing = document.getElementById('wall-drawing');
-  function redraw() { if (drawing) drawing.innerHTML = wallDrawing(load()); }
+  const caption = document.getElementById('plan-caption');
+  const wallSize = document.getElementById('wall-size');
+  function redraw() {
+    const s = load();
+    const model = MODELS[s.configuration] && s.configuration.slice(1);
+    if (wallSize) wallSize.hidden = !!model;
+    if (!drawing) return;
+    if (model) {
+      const finish = s.finish && s.finish !== 'ply' ? '-' + s.finish : '';
+      drawing.innerHTML = `<img src="assets/desks/fs02-${model}${finish}.webp" width="1000" height="1000" alt="F/S 02 · ${model} in ${FINISHES[s.finish || 'ply'][0].toLowerCase()}, open">`;
+      if (caption) caption.textContent = 'F/S 02 · ' + model + ' in ' + FINISHES[s.finish || 'ply'][0].toLowerCase() + ', open. Colours are indicative.';
+    } else {
+      drawing.innerHTML = wallDrawing(s);
+      if (caption) caption.textContent = 'Indicative front view, closed. The dashed line is the desktop when open. A made-to-measure design is drawn from the site measure.';
+    }
+  }
   if (form) form.addEventListener('change', redraw);
   redraw();
+  // Desk pages: open and closed pictures.
+  const mainImage = document.getElementById('desk-main');
+  document.querySelectorAll('[data-image]').forEach((b) => b.addEventListener('click', () => {
+    if (!mainImage || !/^assets\/desks\/fs02-\d{3}(-closed)?\.webp$/.test(b.dataset.image)) return;
+    mainImage.src = b.dataset.image;
+    mainImage.alt = b.dataset.alt || '';
+    document.querySelectorAll('[data-image]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+  }));
+
   // 3D views of the ready-to-order models, loaded only when asked for.
   const viewer = document.getElementById('viewer');
   if (viewer) {

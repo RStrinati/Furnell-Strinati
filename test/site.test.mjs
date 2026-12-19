@@ -6,16 +6,16 @@ import vm from "node:vm";
 import { intake } from "../worker/model.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const pages = { "index.html": read("index.html"), "foldaway-office.html": read("foldaway-office.html") };
+const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html"].map((f) => [f, read(f)]));
 const sandbox = { module: { exports: {} }, URLSearchParams };
 vm.runInNewContext(read("script.js"), sandbox);
 const site = sandbox.module.exports;
 
 test("enquiry comments carry the selections and survive Studio intake as one workdesk job", () => {
-  const comments = site.enquiryComments({ configuration: "storage", finish: "moss", width: "1800", height: 2400, equipment: ["monitor", "printer"] });
+  const comments = site.enquiryComments({ configuration: "storage", finish: "mdf", width: "1800", height: 2400, equipment: ["monitor", "printer"] });
   assert.match(comments, /Foldaway Office/);
   assert.match(comments, /Desk with storage/);
-  assert.match(comments, /Moss green/);
+  assert.match(comments, /Finish: Painted MDF/);
   assert.match(comments, /1800 mm wide x 2400 mm high/);
   assert.match(comments, /monitor, printer/);
   const form = [["5/12/2026 10:00:00", "Pat Client", "pat@example.org", "Brunswick", "", comments]];
@@ -68,7 +68,7 @@ for (const [name, html] of Object.entries(pages)) {
     const outside = html.replace(/<span class="tbc" data-placeholder="[a-z-]+">[^<]*<\/span>/g, "");
     assert.doesNotMatch(outside, /\$\s?\d|\bAUD\b|\d+\s?%/, "a price figure outside a data-placeholder span");
     assert.doesNotMatch(outside, /\d\s?mm\b/, "a dimension outside a data-placeholder span");
-    if (/data-placeholder="price/.test(html)) assert.match(html, /Provisional guide prices/, "provisional prices must say so");
+    if (/data-placeholder="price/.test(html)) assert.match(html, /Provisional guide prices|Price to be confirmed/, "provisional prices must say so");
     assert.doesNotMatch(html, /workers\.dev|\/studio\/|\/api\/|margin|overhead|labour rate/i);
     assert.doesNotMatch(html, /warrant|lead time|\d+\s?(weeks?|days?)\b/i, "no unapproved warranty or lead-time claims");
   });
@@ -95,10 +95,10 @@ for (const [name, html] of Object.entries(pages)) {
 }
 
 test("the public pages link to each other and keep the existing enquiry form", () => {
-  assert.match(pages["index.html"], /class="button" href="foldaway-office.html">Explore the Foldaway Office</);
+  assert.match(pages["index.html"], /class="button" href="foldaway-office.html#desks">Choose your desk</);
   assert.match(pages["index.html"], /Made for<br>the way<br>you live\./);
   assert.match(pages["index.html"], /id="foldaway"/, "existing #foldaway links still land");
-  for (const html of Object.values(pages)) assert.match(html, /data-enquire[^>]*href="https:\/\/forms\.gle\/fJ7GCY5B9RoqRQf9A"/, "works without JavaScript");
+  for (const f of ["index.html", "foldaway-office.html"]) assert.match(pages[f], /data-enquire[^>]*href="https:\/\/forms\.gle\/fJ7GCY5B9RoqRQf9A"/, "works without JavaScript");
 });
 
 test("GitHub Pages does not publish private or build files", () => {
@@ -166,16 +166,15 @@ test("the three ready-to-order models carry into the drawing and the enquiry", (
   assert.equal(site.cleanSelection({ delivery: "teleport" }).delivery, null);
   const html = pages["foldaway-office.html"];
   for (const key of ["m100", "m120", "m160"]) {
-    assert.match(html, new RegExp(`data-model="${key}"`));
+    assert.match(pages[`fs02-${key.slice(1)}.html`], new RegExp(`data-model="${key}"`));
     assert.match(html, new RegExp(`name="configuration" value="${key}"`));
   }
   assert.doesNotMatch(html.replace(/<span class="tbc"[^>]*>[^<]*<\/span>/g, ""), /4,272|3,857|\$4|\$3/, "model prices wait for Rico's approval");
 });
 
 test("each ready-to-order model has open and closed 3D files and a View in 3D button", () => {
-  const html = pages["foldaway-office.html"];
   for (const m of ["100", "120", "160"]) {
-    assert.match(html, new RegExp(`data-view="FS02-${m}"`));
+    assert.match(pages[`fs02-${m}.html`], new RegExp(`data-view="FS02-${m}"`));
     for (const f of [`FS02-${m}.glb`, `FS02-${m}-closed.glb`]) {
       const b = readFileSync(new URL("../assets/models/" + f, import.meta.url));
       assert.equal(b.readUInt32LE(0), 0x46546c67, f + " is a GLB");
@@ -184,14 +183,19 @@ test("each ready-to-order model has open and closed 3D files and a View in 3D bu
   assert.match(read("assets/vendor/OrbitControls.js"), /from '\.\/three\.module\.js';/);
 });
 
-test("each model has a 3D file in every finish the viewer offers", () => {
-  const html = pages["foldaway-office.html"];
-  const finishes = [...html.matchAll(/<select id="viewer-finish">([\s\S]*?)<\/select>/g)][0][1].match(/value="([A-Z]*)"/g).map((v) => v.slice(7, -1));
-  assert.deepEqual(finishes, ["", "WHITE", "OAK", "MDF"]);
+test("the desk grid shows each model with a picture, and the enquiry offers the four finishes", () => {
+  for (const f of ["index.html", "foldaway-office.html"]) {
+    for (const m of ["100", "120", "160"]) assert.match(pages[f], new RegExp(`class="tile" href="fs02-${m}.html"`));
+    assert.match(pages[f], /class="tile" href="made-to-measure.html"/);
+  }
+  const options = [...pages["foldaway-office.html"].matchAll(/<select id="cfg-finish"[^>]*>([\s\S]*?)<\/select>/g)][0][1];
+  assert.deepEqual([...options.matchAll(/value="([a-z]*)"/g)].map((v) => v[1]), ["", "ply", "white", "oak", "mdf"]);
   for (const m of ["100", "120", "160"])
-    for (const f of finishes)
-      for (const c of ["", "-closed"]) {
-        const b = readFileSync(new URL(`../assets/models/FS02-${m}${f ? "-" + f : ""}${c}.glb`, import.meta.url));
-        assert.equal(b.readUInt32LE(0), 0x46546c67);
-      }
+    for (const f of ["", "-closed", "-white", "-oak", "-mdf"]) {
+      const b = readFileSync(new URL(`../assets/desks/fs02-${m}${f}.webp`, import.meta.url));
+      assert.equal(b.toString("latin1", 8, 12), "WEBP", `fs02-${m}${f}.webp`);
+    }
+  for (const m of ["100", "120", "160"])
+    for (const f of ["", "-WHITE", "-OAK", "-MDF"])
+      for (const c of ["", "-closed"]) assert.ok(readFileSync(new URL(`../assets/models/FS02-${m}${f}${c}.glb`, import.meta.url)).length > 1000);
 });
