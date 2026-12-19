@@ -301,8 +301,8 @@ if (typeof document !== 'undefined') {
       try {
         const { showModel } = await import('./assets/model3d.js');
         stop = await showModel(stage, `assets/models/${ref}${state === 'closed' ? '-closed' : ''}.glb`);
-      } catch {
-        stage.textContent = "The 3D view couldn't load on this device. The sizes are on the cards above.";
+      } catch (err) {
+        stage.textContent = "The 3D view couldn't load on this device. The sizes are on the cards above." + (query.has('debug') ? ' (' + (err && err.message) + ')' : '');
       }
     }
     document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
