@@ -3,7 +3,13 @@
 // ---- Enquiry selections (pure functions, also used by test/site.test.mjs) ----
 const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSc7MnwizTIW0Q_13vIvpms6R6lZ_-Ck2HII9b9VLusu6eLbDg/viewform';
 const FORM_COMMENTS = 'entry.839337160'; // the form's optional "Comments" question
+// Ready-to-order models: fixed widths, made the same way every time, fitted or sent.
+const MODELS = { m100: 1000, m120: 1200, m160: 1600 };
+const DELIVERY = { fitted: 'Fitted by Furnell Strinati', sent: 'Sent assembled, ready to hang' };
 const CONFIGURATIONS = {
+  m100: 'F/S 02 · 100 (ready to order)',
+  m120: 'F/S 02 · 120 (ready to order)',
+  m160: 'F/S 02 · 160 (ready to order)',
   desk: 'Desk only',
   storage: 'Desk with storage',
   wall: 'Integrated wall',
@@ -36,6 +42,7 @@ function cleanSelection(input) {
     height: mm(s.height),
     equipment: Array.isArray(s.equipment) ? [...new Set(s.equipment.filter((e) => EQUIPMENT[e]))] : [],
     city: CITIES[s.city] ? s.city : null,
+    delivery: DELIVERY[s.delivery] ? s.delivery : null,
   };
 }
 
@@ -59,6 +66,7 @@ function enquiryComments(input, campaign) {
   const lines = ['Foldaway Office enquiry from the website'];
   if (s.city) lines.push('City: ' + CITIES[s.city]);
   if (s.configuration) lines.push('Configuration: ' + CONFIGURATIONS[s.configuration]);
+  if (s.delivery) lines.push('Delivery: ' + DELIVERY[s.delivery]);
   if (s.finish) lines.push('Finish direction: ' + FINISHES[s.finish][0] + ' (final choice from a physical board)');
   if (s.width || s.height)
     lines.push('Approximate wall space: ' + (s.width ? s.width + ' mm wide' : 'width unknown') + ' x ' + (s.height ? s.height + ' mm high' : 'height unknown'));
@@ -79,12 +87,14 @@ function enquiryURL(input, campaign) {
 // Millimetres in, SVG out. Wall-hung unit, closed, with the open desktop dashed at desk height.
 function wallDrawing(input) {
   const s = cleanSelection(input);
-  const U = Math.min(2800, Math.max(1600, s.width || 2400));
+  const model = MODELS[s.configuration];
+  const U = model || Math.min(2800, Math.max(1600, s.width || 2400));
   const wallH = Math.min(3200, Math.max(2300, s.height || 2600));
   const kind = s.configuration || 'unsure';
   const full = kind === 'wall';
-  const deskW = kind === 'desk' ? U : Math.min(1200, U - 400);
-  const pad = 260, W = U + pad * 2, H = wallH + 420;
+  const single = kind === 'desk' || !!model;
+  const deskW = single ? U : Math.min(1200, U - 400);
+  const pad = model ? 560 - U / 4 : 260, W = U + pad * 2, H = wallH + 420;
   const x0 = pad, floor = wallH + 120;
   const y = (mm) => floor - mm; // height above the floor to SVG y
   const out = [];
@@ -94,10 +104,11 @@ function wallDrawing(input) {
   line(pad / 2, wallH, W - pad / 2, wallH, 'ceiling');
   const deskX = x0 + (U - deskW) / 2;
   // The desk, closed: a wall-hung box whose front folds down to the dashed desktop.
-  rect(deskX, 1900, deskW, 1900 - 740, 'unit');
-  line(deskX + deskW / 2 - 70, 1860, deskX + deskW / 2 + 70, 1860, 'handle');
-  line(deskX - 40, 730, deskX + deskW + 40, 730, 'open');
-  if (kind !== 'desk') {
+  const boxTop = model ? 1470 : 1900, deskAt = model ? 750 : 730;
+  rect(deskX, boxTop, deskW, boxTop - (deskAt + 10), 'unit');
+  line(deskX + deskW / 2 - 70, boxTop - 40, deskX + deskW / 2 + 70, boxTop - 40, 'handle');
+  line(deskX - 40, deskAt, deskX + deskW + 40, deskAt, 'open');
+  if (!single) {
     const side = (U - deskW) / 2, lo = full ? 0 : 300, top = full ? 2300 : 1900;
     const xr = x0 + U - side;
     rect(x0, top, side, top - lo, 'unit');
@@ -123,7 +134,7 @@ function wallDrawing(input) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 ${W} ${H + 60}" role="img" aria-label="${title}"><title>${title}</title>${out.join('')}</svg>`;
 }
 
-if (typeof module !== 'undefined') module.exports = { wallDrawing, cleanSelection, cleanCampaign, enquiryComments, enquiryURL, CONFIGURATIONS, FINISHES, CITIES, FORM_URL };
+if (typeof module !== 'undefined') module.exports = { MODELS, DELIVERY, wallDrawing, cleanSelection, cleanCampaign, enquiryComments, enquiryURL, CONFIGURATIONS, FINISHES, CITIES, FORM_URL };
 
 // ---- Browser behaviour ----
 if (typeof document !== 'undefined') {
@@ -156,6 +167,7 @@ if (typeof document !== 'undefined') {
     try { localStorage.setItem(CAMPAIGN, JSON.stringify({ ...arriving, at: Date.now() })); } catch { /* keep for this page only */ }
   }
   if (CITIES[query.get('city')]) save({ city: query.get('city') });
+  if (MODELS[query.get('model')]) save({ configuration: query.get('model') });
   document.querySelectorAll('[data-city-label]').forEach((el) => {
     const city = load().city;
     if (city) { el.textContent = ' · ' + CITIES[city]; el.hidden = false; }
@@ -252,6 +264,7 @@ if (typeof document !== 'undefined') {
     if (s.configuration) form.querySelector(`[name=configuration][value=${s.configuration}]`).checked = true;
     if (s.finish) form.finish.value = s.finish;
     if (s.city && form.elements.city) form.elements.city.value = s.city;
+    if (s.delivery && form.elements.delivery) form.elements.delivery.value = s.delivery;
     if (s.width) form.width.value = s.width;
     if (s.height) form.height.value = s.height;
     s.equipment.forEach((e) => { form.querySelector(`[name=equipment][value=${e}]`).checked = true; });
@@ -264,6 +277,7 @@ if (typeof document !== 'undefined') {
         height: data.get('height'),
         equipment: data.getAll('equipment'),
         city: data.get('city'),
+        delivery: data.get('delivery'),
       });
       if (event.target.name === 'finish' && next.finish) showFinish(next.finish, true);
       refreshEnquiryLinks();
@@ -274,6 +288,17 @@ if (typeof document !== 'undefined') {
   function redraw() { if (drawing) drawing.innerHTML = wallDrawing(load()); }
   if (form) form.addEventListener('change', redraw);
   redraw();
+  // "Ask about this model" buttons choose the model in the enquiry builder.
+  document.querySelectorAll('[data-model]').forEach((a) => a.addEventListener('click', () => {
+    const key = a.dataset.model;
+    if (!MODELS[key]) return;
+    save({ configuration: key });
+    const radio = form && form.querySelector(`[name=configuration][value=${key}]`);
+    if (radio) radio.checked = true;
+    track('model_select', { model: key }, key);
+    redraw();
+    refreshEnquiryLinks();
+  }));
   const saved = load();
   if (saved.finish) showFinish(saved.finish, false);
   refreshEnquiryLinks();

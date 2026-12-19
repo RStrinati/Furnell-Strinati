@@ -148,7 +148,26 @@ test("the wall drawing follows the customer's width and configuration", () => {
 
 test("the product page compares fitted with shipped desks without naming a brand", () => {
   const html = pages["foldaway-office.html"];
-  assert.match(html, /Fitted, not flat-packed\./);
+  assert.match(html, /Made here, fitted or ready to hang\./);
   assert.match(html, /id="wall-drawing"/);
   assert.doesNotMatch(html, /pith|stem|droptop/i);
+});
+
+test("the three ready-to-order models carry into the drawing and the enquiry", () => {
+  for (const [key, mm] of [["m100", 1000], ["m120", 1200], ["m160", 1600]]) {
+    const svg = site.wallDrawing({ configuration: key, width: 2600 });
+    assert.match(svg, new RegExp(mm + " mm wide"), "a model's width is fixed, whatever the wall");
+    assert.equal((svg.match(/class="unit"/g) || []).length, 1);
+  }
+  const text = site.enquiryComments({ configuration: "m120", delivery: "sent", city: "sydney" });
+  assert.match(text, /Configuration: F\/S 02 · 120 \(ready to order\)\nDelivery: Sent assembled, ready to hang/);
+  const [job] = intake([], [["20/12/2026 09:00:00", "Alex Chen", "alex@example.com", "Bondi", "", text]]);
+  assert.equal(job[6], "Custom workdesk");
+  assert.equal(site.cleanSelection({ delivery: "teleport" }).delivery, null);
+  const html = pages["foldaway-office.html"];
+  for (const key of ["m100", "m120", "m160"]) {
+    assert.match(html, new RegExp(`data-model="${key}"`));
+    assert.match(html, new RegExp(`name="configuration" value="${key}"`));
+  }
+  assert.doesNotMatch(html.replace(/<span class="tbc"[^>]*>[^<]*<\/span>/g, ""), /4,272|3,857|\$4|\$3/, "model prices wait for Rico's approval");
 });
