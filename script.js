@@ -75,7 +75,55 @@ function enquiryURL(input, campaign) {
   return FORM_URL + '?' + params.toString();
 }
 
-if (typeof module !== 'undefined') module.exports = { cleanSelection, cleanCampaign, enquiryComments, enquiryURL, CONFIGURATIONS, FINISHES, CITIES, FORM_URL };
+// ---- Plan your wall: an indicative front elevation drawn from the customer's choices ----
+// Millimetres in, SVG out. Wall-hung unit, closed, with the open desktop dashed at desk height.
+function wallDrawing(input) {
+  const s = cleanSelection(input);
+  const U = Math.min(2800, Math.max(1600, s.width || 2400));
+  const wallH = Math.min(3200, Math.max(2300, s.height || 2600));
+  const kind = s.configuration || 'unsure';
+  const full = kind === 'wall';
+  const deskW = kind === 'desk' ? U : Math.min(1200, U - 400);
+  const pad = 260, W = U + pad * 2, H = wallH + 420;
+  const x0 = pad, floor = wallH + 120;
+  const y = (mm) => floor - mm; // height above the floor to SVG y
+  const out = [];
+  const rect = (x, top, w, h, cls) => out.push(`<rect class="${cls}" x="${x}" y="${y(top)}" width="${w}" height="${h}"/>`);
+  const line = (x1, h1, x2, h2, cls) => out.push(`<line class="${cls}" x1="${x1}" y1="${y(h1)}" x2="${x2}" y2="${y(h2)}"/>`);
+  line(pad / 2, 0, W - pad / 2, 0, 'floor');
+  line(pad / 2, wallH, W - pad / 2, wallH, 'ceiling');
+  const deskX = x0 + (U - deskW) / 2;
+  // The desk, closed: a wall-hung box whose front folds down to the dashed desktop.
+  rect(deskX, 1900, deskW, 1900 - 740, 'unit');
+  line(deskX + deskW / 2 - 70, 1860, deskX + deskW / 2 + 70, 1860, 'handle');
+  line(deskX - 40, 730, deskX + deskW + 40, 730, 'open');
+  if (kind !== 'desk') {
+    const side = (U - deskW) / 2, lo = full ? 0 : 300, top = full ? 2300 : 1900;
+    const xr = x0 + U - side;
+    rect(x0, top, side, top - lo, 'unit');
+    rect(xr, top, side, top - lo, 'unit');
+    // Left: shelves. Right: drawers low down, shelves above.
+    for (let h = lo + 360; h < top - 150; h += 360) line(x0, h, x0 + side, h, 'shelf');
+    const drawers = [lo + 260, lo + 520, lo + 780];
+    drawers.forEach((h) => line(xr, h, xr + side, h, 'shelf'));
+    drawers.forEach((h) => line(xr + side / 2 - 50, h - 130, xr + side / 2 + 50, h - 130, 'handle'));
+    for (let h = lo + 1140; h < top - 150; h += 360) line(xr, h, xr + side, h, 'shelf');
+    if (full) {
+      rect(deskX, 2300, deskW, 400, 'unit');
+      rect(deskX, 600, deskW, 600, 'unit');
+      line(deskX + deskW / 2, 0, deskX + deskW / 2, 600, 'shelf');
+    }
+  }
+  const dy = -150;
+  line(x0, dy, x0 + U, dy, 'dim');
+  line(x0, dy - 50, x0, dy + 50, 'dim');
+  line(x0 + U, dy - 50, x0 + U, dy + 50, 'dim');
+  out.push(`<text class="label" x="${x0 + U / 2}" y="${y(dy) + 110}" text-anchor="middle">${U} mm</text>`);
+  const title = `Indicative front view: ${CONFIGURATIONS[kind]}, ${U} mm wide`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 ${W} ${H + 60}" role="img" aria-label="${title}"><title>${title}</title>${out.join('')}</svg>`;
+}
+
+if (typeof module !== 'undefined') module.exports = { wallDrawing, cleanSelection, cleanCampaign, enquiryComments, enquiryURL, CONFIGURATIONS, FINISHES, CITIES, FORM_URL };
 
 // ---- Browser behaviour ----
 if (typeof document !== 'undefined') {
@@ -222,6 +270,10 @@ if (typeof document !== 'undefined') {
     });
     form.addEventListener('submit', (event) => event.preventDefault());
   }
+  const drawing = document.getElementById('wall-drawing');
+  function redraw() { if (drawing) drawing.innerHTML = wallDrawing(load()); }
+  if (form) form.addEventListener('change', redraw);
+  redraw();
   const saved = load();
   if (saved.finish) showFinish(saved.finish, false);
   refreshEnquiryLinks();

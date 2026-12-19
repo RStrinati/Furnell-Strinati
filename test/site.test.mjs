@@ -132,3 +132,23 @@ test("campaign tags are cleaned and can never carry words that make intake skip 
 test("the Meta Pixel stays off until an ID is added", () => {
   for (const html of Object.values(pages)) assert.match(html, /<meta name="fs-meta-pixel" content="">/);
 });
+
+test("the wall drawing follows the customer's width and configuration", () => {
+  const desk = site.wallDrawing({ configuration: "desk", width: 1800 });
+  assert.match(desk, /1800 mm/);
+  assert.match(desk, /Desk only, 1800 mm wide/);
+  assert.equal((desk.match(/class="unit"/g) || []).length, 1, "desk only is one box");
+  const storage = site.wallDrawing({ configuration: "storage", width: 2400 });
+  assert.equal((storage.match(/class="unit"/g) || []).length, 3, "desk plus a bay each side");
+  const wall = site.wallDrawing({ configuration: "wall", width: 4000 });
+  assert.match(wall, /2800 mm/, "widths are held to the range we make");
+  assert.match(site.wallDrawing({}), /Not sure yet, 2400 mm wide/);
+  assert.doesNotMatch(site.wallDrawing({ configuration: "<script>", width: "<b>" }), /<script>|<b>/);
+});
+
+test("the product page compares fitted with shipped desks without naming a brand", () => {
+  const html = pages["foldaway-office.html"];
+  assert.match(html, /Fitted, not flat-packed\./);
+  assert.match(html, /id="wall-drawing"/);
+  assert.doesNotMatch(html, /pith|stem|droptop/i);
+});
