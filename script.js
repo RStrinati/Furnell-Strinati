@@ -288,6 +288,40 @@ if (typeof document !== 'undefined') {
   function redraw() { if (drawing) drawing.innerHTML = wallDrawing(load()); }
   if (form) form.addEventListener('change', redraw);
   redraw();
+  // 3D views of the ready-to-order models, loaded only when asked for.
+  const viewer = document.getElementById('viewer');
+  if (viewer) {
+    const stage = document.getElementById('viewer-stage');
+    const states = viewer.querySelectorAll('[data-state]');
+    let stop = null, ref = null, state = 'open', opener = null;
+    async function show() {
+      if (stop) { stop(); stop = null; }
+      stage.textContent = 'Loading the 3D model…';
+      states.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.state === state)));
+      try {
+        const { showModel } = await import('./assets/model3d.js');
+        stop = await showModel(stage, `assets/models/${ref}${state === 'closed' ? '-closed' : ''}.glb`);
+      } catch (err) {
+        stage.textContent = "The 3D view couldn't load on this device. The sizes are on the cards above." + (query.has('debug') ? ' (' + (err && err.message) + ')' : '');
+      }
+    }
+    document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+      if (!/^FS02-(100|120|160)$/.test(b.dataset.view)) return;
+      ref = b.dataset.view; state = 'open'; opener = b;
+      document.getElementById('viewer-title').textContent = 'F/S 02 · ' + ref.slice(5);
+      viewer.hidden = false;
+      viewer.scrollIntoView({ block: 'nearest' });
+      track('model_3d', { model: ref }, ref);
+      show();
+    }));
+    states.forEach((b) => b.addEventListener('click', () => { if (state !== b.dataset.state) { state = b.dataset.state; show(); } }));
+    document.getElementById('viewer-close').addEventListener('click', () => {
+      if (stop) { stop(); stop = null; }
+      viewer.hidden = true;
+      if (opener) opener.focus();
+    });
+  }
+
   // "Ask about this model" buttons choose the model in the enquiry builder.
   document.querySelectorAll('[data-model]').forEach((a) => a.addEventListener('click', () => {
     const key = a.dataset.model;

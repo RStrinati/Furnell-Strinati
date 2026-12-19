@@ -171,3 +171,15 @@ test("the three ready-to-order models carry into the drawing and the enquiry", (
   }
   assert.doesNotMatch(html.replace(/<span class="tbc"[^>]*>[^<]*<\/span>/g, ""), /4,272|3,857|\$4|\$3/, "model prices wait for Rico's approval");
 });
+
+test("each ready-to-order model has open and closed 3D files and a View in 3D button", () => {
+  const html = pages["foldaway-office.html"];
+  for (const m of ["100", "120", "160"]) {
+    assert.match(html, new RegExp(`data-view="FS02-${m}"`));
+    for (const f of [`FS02-${m}.glb`, `FS02-${m}-closed.glb`]) {
+      const b = readFileSync(new URL("../assets/models/" + f, import.meta.url));
+      assert.equal(b.readUInt32LE(0), 0x46546c67, f + " is a GLB");
+    }
+  }
+  assert.match(read("assets/vendor/OrbitControls.js"), /from '\.\/three\.module\.js';/);
+});
