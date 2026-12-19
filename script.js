@@ -293,14 +293,20 @@ if (typeof document !== 'undefined') {
   if (viewer) {
     const stage = document.getElementById('viewer-stage');
     const states = viewer.querySelectorAll('[data-state]');
-    let stop = null, ref = null, state = 'open', opener = null;
+    let stop = null, ref = null, state = 'open', opener = null, finish = '';
+    const finishSelect = document.getElementById('viewer-finish');
+    if (finishSelect) finishSelect.addEventListener('change', () => {
+      finish = /^(WHITE|OAK|MDF)$/.test(finishSelect.value) ? finishSelect.value : '';
+      track('model_finish', { finish: finish || 'PLY' }, (ref || '') + finish);
+      if (ref) show();
+    });
     async function show() {
       if (stop) { stop(); stop = null; }
       stage.textContent = 'Loading the 3D model…';
       states.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.state === state)));
       try {
         const { showModel } = await import('./assets/model3d.js');
-        stop = await showModel(stage, `assets/models/${ref}${state === 'closed' ? '-closed' : ''}.glb`);
+        stop = await showModel(stage, `assets/models/${ref}${finish ? '-' + finish : ''}${state === 'closed' ? '-closed' : ''}.glb`);
       } catch (err) {
         stage.textContent = "The 3D view couldn't load on this device. The sizes are on the cards above." + (query.has('debug') ? ' (' + (err && err.message) + ')' : '');
       }

@@ -183,3 +183,15 @@ test("each ready-to-order model has open and closed 3D files and a View in 3D bu
   }
   assert.match(read("assets/vendor/OrbitControls.js"), /from '\.\/three\.module\.js';/);
 });
+
+test("each model has a 3D file in every finish the viewer offers", () => {
+  const html = pages["foldaway-office.html"];
+  const finishes = [...html.matchAll(/<select id="viewer-finish">([\s\S]*?)<\/select>/g)][0][1].match(/value="([A-Z]*)"/g).map((v) => v.slice(7, -1));
+  assert.deepEqual(finishes, ["", "WHITE", "OAK", "MDF"]);
+  for (const m of ["100", "120", "160"])
+    for (const f of finishes)
+      for (const c of ["", "-closed"]) {
+        const b = readFileSync(new URL(`../assets/models/FS02-${m}${f ? "-" + f : ""}${c}.glb`, import.meta.url));
+        assert.equal(b.readUInt32LE(0), 0x46546c67);
+      }
+});
