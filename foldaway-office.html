@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Foldaway Office — Furnell Strinati, Melbourne and Sydney</title><meta name="description" content="A wall-hung workspace that closes away when work is finished. Made in Melbourne, for homes in Melbourne and Sydney. Configurations, guide prices, sizes and how to enquire."><meta name="fs-meta-pixel" content=""><link rel="canonical" href="https://rstrinati.github.io/Furnell-Strinati/foldaway-office.html"><meta property="og:title" content="Foldaway Office | Furnell Strinati"><meta property="og:description" content="A fitted workspace that closes away when work is finished."><meta property="og:url" content="https://rstrinati.github.io/Furnell-Strinati/foldaway-office.html"><meta property="og:image" content="https://rstrinati.github.io/Furnell-Strinati/assets/foldaway/desk-front.webp"><meta name="theme-color" content="#242522"><link rel="stylesheet" href="style.css?v=fs7"><link rel="icon" href="assets/icon.svg?v=fs1"></head>
+<title>Foldaway Office — Furnell Strinati, Melbourne and Sydney</title><meta name="description" content="A wall-hung workspace that closes away when work is finished. Made in Melbourne, for homes in Melbourne and Sydney. Configurations, guide prices, sizes and how to enquire."><meta name="fs-meta-pixel" content=""><meta name="fs-enquiry" content=""><meta name="fs-turnstile" content=""><link rel="canonical" href="https://rstrinati.github.io/Furnell-Strinati/foldaway-office.html"><meta property="og:title" content="Foldaway Office | Furnell Strinati"><meta property="og:description" content="A fitted workspace that closes away when work is finished."><meta property="og:url" content="https://rstrinati.github.io/Furnell-Strinati/foldaway-office.html"><meta property="og:image" content="https://rstrinati.github.io/Furnell-Strinati/assets/foldaway/desk-front.webp"><meta name="theme-color" content="#242522"><link rel="stylesheet" href="style.css?v=fs8"><link rel="icon" href="assets/icon.svg?v=fs1"></head>
 <body data-product="Foldaway Office"><a class="skip" href="#main">Skip to content</a><header><a href="./" class="logo" aria-label="Furnell Strinati home"><b>F/S</b> Furnell Strinati</a><button class="menu" aria-expanded="false" aria-controls="navigation">Menu</button><nav id="navigation"><a href="#how">Photos</a><a href="#options">Options</a><a href="#size">Sizes</a><a href="#process">Process</a><a class="button small" href="#configure">Enquire</a></nav></header>
 
 <main id="main">
@@ -89,8 +89,26 @@
       <label class="choice"><input type="checkbox" name="equipment" value="printer"> Printer</label>
       <label class="choice"><input type="checkbox" name="equipment" value="other"> Something else</label>
     </fieldset>
-    <a class="button light" data-enquire target="_blank" rel="noopener" href="https://forms.gle/fJ7GCY5B9RoqRQf9A">Continue to the enquiry form</a>
-    <p class="note">Opens Google Forms in a new tab with your choices filled in. <span data-summary></span></p>
+    <div id="contact" class="contact" hidden>
+      <h3>Your details</h3>
+      <div class="field-grid">
+        <label>Name<input name="name" autocomplete="name" maxlength="80" required></label>
+        <label>Email<input name="email" type="email" autocomplete="email" maxlength="120" required></label>
+        <label>Phone (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="30"></label>
+        <label>Suburb<input name="suburb" autocomplete="address-level2" maxlength="60" required></label>
+      </div>
+      <label>Anything else about your space? (optional)<textarea name="message" rows="4" maxlength="1500"></textarea></label>
+      <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+      <div id="turnstile"></div>
+      <button class="button light" type="submit" id="send-enquiry">Send enquiry</button>
+      <p class="note" id="form-status" role="status" aria-live="polite"></p>
+    </div>
+    <div id="sent" class="handoff" hidden tabindex="-1">
+      <h3>Thanks, we've got your enquiry.</h3>
+      <p>We'll be in touch to arrange a consultation.</p>
+    </div>
+    <a class="button light" data-enquire data-form-link target="_blank" rel="noopener" href="https://forms.gle/fJ7GCY5B9RoqRQf9A">Continue to the enquiry form</a>
+    <p class="note" data-form-link>Opens Google Forms in a new tab with your choices filled in. <span data-summary></span></p>
     <div id="handoff" class="handoff" hidden>
       <h3>What happens next</h3>
       <ol><li>Submit the form in the new tab.</li><li>We reply to arrange a consultation.</li><li>You receive a brief and an early estimate.</li></ol>
@@ -98,4 +116,4 @@
   </form>
 </section>
 </main>
-<footer><a href="./" class="logo" aria-label="Furnell Strinati home"><b>F/S</b> Furnell Strinati</a><div>Design &amp; Joinery<br>Made in Melbourne, for Melbourne and Sydney</div><a href="#main">Back to top ↑</a></footer><script src="script.js?v=fs5"></script></body></html>
+<footer><a href="./" class="logo" aria-label="Furnell Strinati home"><b>F/S</b> Furnell Strinati</a><div>Design &amp; Joinery<br>Made in Melbourne, for Melbourne and Sydney</div><a href="#main">Back to top ↑</a></footer><script src="script.js?v=fs6"></script></body></html>

@@ -118,6 +118,24 @@ export async function operations(api, store, e, path, d, email) {
       await write(rows.map((r, i) => ["Jobs!A" + (jobs.length + i + 1), r]));
     return { added: rows.length };
   }
+  if (action === "enquire") {
+    // From the website's own form (worker/enquire.mjs), already checked there.
+    const row = d.row;
+    check(Array.isArray(row) && row.length === 6 && row.every((v) => typeof v === "string" && v.length <= 2100));
+    await api(
+      root + ops + "/values/" + encodeURIComponent("'Form Responses 1'!A1:F") + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+      "POST",
+      { values: [row] },
+    );
+    let added = 0;
+    if (e.REGISTER_FORMS === "on") {
+      const rows = intake(valid, [row]);
+      check(jobs.length + rows.length <= 1000, "Jobs register full", 409);
+      if (rows.length) await write(rows.map((r, i) => ["Jobs!A" + (jobs.length + i + 1), r]));
+      added = rows.length;
+    }
+    return { ok: true, added };
+  }
   if (action === "jobs")
     return valid.map((r) => ({
       id: r[0],

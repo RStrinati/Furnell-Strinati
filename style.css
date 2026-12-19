@@ -86,4 +86,4 @@ img,svg{max-width:100%}
 .spec{display:grid;grid-template-columns:max-content 1fr;column-gap:24px;align-self:start}.spec dt,.spec dd{border-top:1px solid var(--line);padding:12px 0;margin:0}
 .price>p{max-width:34em;align-self:end}
 .foldaway .photo-slots{margin-top:24px}
-@media(max-width:650px){.stages li span{display:none}.stages li{padding:8px 0}.cards article p:not(.guide){margin:4px 0}.section-heading>p{display:none}.section-heading>p:has(a){display:block}}
+@media(max-width:650px){.stages li span{display:none}.stages li{padding:8px 0}.cards article p:not(.guide){margin:4px 0}.section-heading>p{display:none}.section-heading>p:has(a){display:block}}.contact{margin-top:8px}.contact h3{margin:10px 0 18px}.hp{position:absolute!important;left:-10000px;width:1px;height:1px;overflow:hidden}#turnstile{margin:4px 0 20px;min-height:65px}#send-enquiry[disabled]{opacity:.6;cursor:wait}.contact .note.error{color:#f2b8a0;opacity:1}#sent h3{margin-top:10px}

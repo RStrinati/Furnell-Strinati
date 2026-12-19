@@ -76,3 +76,19 @@ Ad link pattern: `foldaway-office.html?city=sydney&utm_source=facebook&utm_mediu
 - The "Closed" and "Opening and closing" boxes on the Foldaway Office page are hidden (`hidden` on `.photo-slots`) until the closed photo and the opening clip exist. Remove `hidden` and swap each placeholder `div` for the image or video.
 - Their captions now sit under each box instead of overlapping the section heading.
 - The homepage line above the main heading now reads Melbourne and Sydney.
+
+## On-site enquiry form (branch site/onsite-enquiry)
+
+The Foldaway Office page can take enquiries itself instead of opening the Google Form. It stays off, and the Google Form link stays, until both `<meta name="fs-enquiry">` (the Studio address ending `/enquire`) and `<meta name="fs-turnstile">` (the Turnstile site key) are filled in on both pages. Once on, the homepage's enquire links go to the product page form.
+
+What happens on send: the browser posts to Studio's `/enquire` route (`worker/enquire.mjs`). It accepts only the GitHub Pages origin, JSON under 8 KB and a passed Turnstile check for this hostname; a hidden field catches simple bots. The enquiry is written to `Form Responses 1` in the same six columns as the Google Form, so the hourly registration files it as a job as usual (or straight away when `REGISTER_FORMS` is `on`). Then, if Brevo is set up, both partners get an alert with Reply-To set to the customer, and, if `ENQUIRY_CONFIRM` is `on`, the customer gets a short confirmation. A failed email never loses the enquiry; a failed save shows the visitor an error and the Google Form link.
+
+Setup, all free:
+
+1. Cloudflare dashboard, Turnstile: add a widget for hostname `rstrinati.github.io`, Managed. Copy the site key and the secret key.
+2. Cloudflare Zero Trust, Access, Applications: add a self-hosted application for the Studio hostname with path `/enquire` and one Bypass policy (Everyone), the same way as the `/q/` one. Without it Access blocks the form.
+3. Brevo: open a free account, add and verify the sender address under Senders, and create an API key under SMTP & API.
+4. Worker settings (furnell-strinati, Variables and secrets): secrets `TURNSTILE_SECRET` and `BREVO_API_KEY`; variables `ENQUIRY_FROM` (the verified Brevo sender), `ENQUIRY_ALERT_TO` (both partners, comma separated) and, optionally, `ENQUIRY_CONFIRM` = `on`.
+5. Put the site key in both pages' `fs-turnstile` meta and the Studio address plus `/enquire` in `fs-enquiry`, deploy the Worker, then merge.
+
+A customer confirmation sent from a Gmail address through Brevo may be filtered as spam; leave `ENQUIRY_CONFIRM` off until there is a custom domain with its own sender.

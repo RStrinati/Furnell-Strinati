@@ -1,6 +1,7 @@
 import { founder, google, origin, check, owner } from "./auth.mjs";
 import { operations } from "./operations.mjs";
 import { client } from "./client.mjs";
+import { enquire } from "./enquire.mjs";
 function secure(response) {
   const r = new Response(response.body, response);
   r.headers.set("Cache-Control", "private, no-store");
@@ -90,6 +91,20 @@ export default {
         ),
       );
     }
+    // The website's enquiry form (see worker/enquire.mjs). Needs its own
+    // Cloudflare Access Bypass application for the path /enquire.
+    if (u.origin === origin && p === "/enquire")
+      return enquire(r, e, (row) =>
+        send(
+          e,
+          new Request(origin + "/api/enquire", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ row }),
+          }),
+          owner,
+        ),
+      );
     const diagnostic = { step: "hostname" };
     const user = u.origin === origin && (await founder(r, e, diagnostic));
     if (!user)

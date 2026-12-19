@@ -75,7 +75,29 @@ function enquiryURL(input, campaign) {
   return FORM_URL + '?' + params.toString();
 }
 
-if (typeof module !== 'undefined') module.exports = { cleanSelection, cleanCampaign, enquiryComments, enquiryURL, CONFIGURATIONS, FINISHES, CITIES, FORM_URL };
+// The body sent to Studio by the site's own form. Comments read exactly as they
+// would in the Google Form, so Studio's intake treats both the same way.
+function enquiryPayload(fields, input, campaign) {
+  const f = fields || {};
+  const text = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+  return {
+    name: text(f.name, 80),
+    email: text(f.email, 120),
+    phone: text(f.phone, 30),
+    suburb: text(f.suburb, 60),
+    comments: (enquiryComments(input, campaign) + text(f.message, 1500).replace(SKIP_WORDS, '')).trim(),
+    website: text(f.website, 100),
+    token: text(f.token, 2048),
+  };
+}
+
+// The site's own form is on only when both the Studio address and the spam-check key are set.
+function onsiteSettings(endpoint, sitekey) {
+  const e = String(endpoint || '').trim(), k = String(sitekey || '').trim();
+  return /^https:\/\/[a-z0-9.-]+\.workers\.dev\/enquire$/.test(e) && /^[0-9A-Za-z_-]{10,}$/.test(k) ? { endpoint: e, sitekey: k } : null;
+}
+
+if (typeof module !== 'undefined') module.exports = { cleanSelection, cleanCampaign, enquiryComments, enquiryURL, enquiryPayload, onsiteSettings, CONFIGURATIONS, FINISHES, CITIES, FORM_URL };
 
 // ---- Browser behaviour ----
 if (typeof document !== 'undefined') {
@@ -137,7 +159,8 @@ if (typeof document !== 'undefined') {
     else if (typeof window.gtag === 'function') window.gtag('event', name, props);
     if (typeof window.fbq === 'function') {
       // Opening the enquiry form is the closest signal to a lead: Google Forms does not report submissions.
-      if (name === 'enquiry_start') window.fbq('track', 'Contact', props);
+      if (name === 'enquiry_sent') window.fbq('track', 'Lead', props);
+      else if (name === 'enquiry_start') window.fbq('track', 'Contact', props);
       else if (name === 'product_view') window.fbq('track', 'ViewContent', props);
       else window.fbq('trackCustom', name, props);
     }
@@ -160,10 +183,18 @@ if (typeof document !== 'undefined') {
     }));
   }
 
+  // The site's own enquiry form, when Studio's address and the spam-check key are set.
+  const meta = (n) => document.querySelector(`meta[name="${n}"]`)?.content;
+  const onsite = onsiteSettings(meta('fs-enquiry'), meta('fs-turnstile'));
+  const contact = document.getElementById('contact');
+
   // Enquiry links: every [data-enquire] link opens the form with the saved selections.
   function refreshEnquiryLinks() {
     const s = load();
-    document.querySelectorAll('a[data-enquire]').forEach((a) => { a.href = enquiryURL(s, campaign); });
+    document.querySelectorAll('a[data-enquire]').forEach((a) => {
+      if (onsite && !contact) { a.href = 'foldaway-office.html#configure'; a.removeAttribute('target'); }
+      else a.href = enquiryURL(s, campaign);
+    });
     document.querySelectorAll('[data-summary]').forEach((el) => {
       const parts = [s.city && CITIES[s.city], s.configuration && CONFIGURATIONS[s.configuration], s.finish && FINISHES[s.finish][0],
         (s.width || s.height) && `${s.width || '?'} × ${s.height || '?'} mm`].filter(Boolean);
@@ -221,6 +252,52 @@ if (typeof document !== 'undefined') {
       refreshEnquiryLinks();
     });
     form.addEventListener('submit', (event) => event.preventDefault());
+    if (onsite && contact) {
+      contact.hidden = false;
+      form.querySelectorAll('[data-form-link]').forEach((el) => { el.hidden = true; });
+      const status = document.getElementById('form-status');
+      const button = document.getElementById('send-enquiry');
+      let widget = null;
+      const say = (text, error) => { status.textContent = text; status.classList.toggle('error', !!error); };
+      window.fsTurnstileReady = () => {
+        widget = window.turnstile.render('#turnstile', { sitekey: onsite.sitekey, theme: 'dark', action: 'enquiry' });
+      };
+      const tag = document.createElement('script');
+      tag.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=fsTurnstileReady';
+      tag.async = true;
+      document.head.appendChild(tag);
+      form.addEventListener('submit', async () => {
+        const data = new FormData(form);
+        const required = ['name', 'email', 'suburb'].filter((n) => !String(data.get(n) || '').trim());
+        if (required.length || !form.elements.email.checkValidity()) {
+          say('Please add your ' + (required.length ? required.join(', ') : 'email') + '.', true);
+          form.elements[required[0] || 'email'].focus();
+          return;
+        }
+        const token = widget !== null && window.turnstile ? window.turnstile.getResponse(widget) : '';
+        if (!token) { say('Please wait for the spam check to finish, then send again.', true); return; }
+        const body = enquiryPayload({ name: data.get('name'), email: data.get('email'), phone: data.get('phone'), suburb: data.get('suburb'), message: data.get('message'), website: data.get('website'), token }, load(), campaign);
+        button.disabled = true;
+        say('Sending…');
+        try {
+          const r = await fetch(onsite.endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+          const result = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(result.error || 'Something went wrong.');
+          const s = load();
+          track('enquiry_sent', { product: 'Foldaway Office', configuration: s.configuration || 'none', city: s.city || 'none' }, 'sent');
+          contact.hidden = true;
+          const thanks = document.getElementById('sent');
+          thanks.hidden = false;
+          thanks.focus();
+        } catch (err) {
+          say(err.message + ' You can also use our Google Form.', true);
+          form.querySelectorAll('[data-form-link]').forEach((el) => { el.hidden = false; });
+          if (widget !== null && window.turnstile) window.turnstile.reset(widget);
+        } finally {
+          button.disabled = false;
+        }
+      });
+    }
   }
   const saved = load();
   if (saved.finish) showFinish(saved.finish, false);
