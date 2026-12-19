@@ -103,3 +103,4 @@ img,svg{max-width:100%}
 .plan img{display:block;width:100%;height:auto;background:#fff}
 @media(max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}.steps.four{grid-template-columns:repeat(2,1fr)}.desk-page{grid-template-columns:1fr}}
 @media(max-width:650px){.tiles{gap:18px 14px}.tile-name{font-size:16px}.steps.four{grid-template-columns:1fr}}
+#wall-size[hidden]{display:none}
