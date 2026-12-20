@@ -106,3 +106,4 @@ img,svg{max-width:100%}
 #wall-size[hidden]{display:none}
 /* Prices by finish on each desk page (Dec 20). */
 .finish-prices{width:100%;border-collapse:collapse;margin:8px 0 6px;font-size:15px}.finish-prices caption{text-align:left;font-weight:600;padding-bottom:8px}.finish-prices th,.finish-prices td{text-align:left;padding:9px 0;border-bottom:1px solid var(--line);font-weight:400}.finish-prices thead th{font-size:13px;opacity:.7}.finish-prices td{text-align:right}.finish-prices thead th:not(:first-child){text-align:right}.finish-prices+.note{font-size:13px;margin:0 0 22px;opacity:.8}
+span.price{background:none}

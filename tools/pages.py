@@ -1,6 +1,6 @@
 # Writes the public pages. Run from the repo root: python3 tools/pages.py
 BASE = "https://rstrinati.github.io/Furnell-Strinati/"
-V = "fs13"
+V = "fs14"
 def tbc(key, text): return f'<span class="tbc" data-placeholder="{key}">{text}</span>'
 import json, os
 # Confirmed prices (incl GST, CNC-cut) come from tools/prices.json. With no file, pages say "Price to be confirmed".
