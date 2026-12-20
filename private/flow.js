@@ -56,6 +56,37 @@ function details(where, title, open = false) {
   where.append(d);
   return d;
 }
+// How firm each cost is, from the Status column in Prices.
+const FIRM = { verified: "supplier confirmed", checked: "web price", estimate: "estimate" };
+// One line per cost, marked web price, supplier confirmed or estimate.
+function costLines(where, items, stockMap) {
+  for (const item of items) {
+    const r = stockMap?.get(item.code),
+      name =
+        item.code === "ALLOW"
+          ? item.name + " (allowance)"
+          : r?.n ||
+            (item.code === "SHAPE" ? "Worktop shaping (sample $30 each: add a SHAPE row to Prices)" : item.code === "EXTRA" ? "Extra supply" : item.code),
+      tag = item.status ? FIRM[item.status] : "";
+    const n = line(
+      (item.section ? item.section + " · " : "") + name + " · " + item.qty + " " + (item.unit || r?.u || "each"),
+      money(item.amount),
+    );
+    if (tag) n.firstChild.append(" ", node("small", "(" + tag + ")", "firm-" + item.status));
+    where.append(n);
+  }
+}
+// A sentence naming the costs that are still estimates.
+function estimateNote(items, stockMap) {
+  const est = (items || []).filter((i) => i.status === "estimate");
+  if (!items?.length || !est.length) return null;
+  const names = [...new Set(est.map((i) => stockMap?.get(i.code)?.n || i.code))];
+  return node(
+    "p",
+    est.length + " of " + items.length + " costs are still estimates: " + names.join(", ") + ". The rest are checked prices from the Prices sheet.",
+    "flag",
+  );
+}
 const panel = el("decision"),
   extra = el("advanced"),
   next = el("next"),
@@ -383,14 +414,18 @@ function estimatePage() {
     ),
   );
   if (b.budget) panel.append(line("Client budget", b.budget));
+  const quickStock = q.items ? fsParse(x.csv) : null,
+    note = estimateNote(q.items, quickStock);
+  if (note) panel.append(note);
   if (x.rates.approved !== 1)
     panel.append(
       node(
         "p",
-        "Sample rates only. Confirm supplier prices before issuing a quotation.",
+        "Supplier rates are not yet approved in Studio Rates. Confirm supplier prices before issuing a quotation.",
         "flag",
       ),
     );
+  if (q.items) costLines(details(panel, "Every cost, line by line"), q.items, quickStock);
   const c = details(panel, "How the price is calculated", true),
     overhead = q.overhead ?? x.rates.overhead;
   c.append(
@@ -476,20 +511,9 @@ function download(name, body, type) {
 function workshop(p, m, a) {
   extra.replaceChildren();
   const d = details(extra, "Material quantities & labour");
-  for (const item of a.items) {
-    const r = stock.get(item.code),
-      name =
-        item.code === "ALLOW"
-          ? item.name + " (allowance)"
-          : r?.n ||
-            (item.code === "SHAPE" ? "Worktop shaping (sample $30 each: add a SHAPE row to Prices)" : item.code);
-    d.append(
-      line(
-        (item.section ? item.section + " · " : "") + name + " · " + item.qty + " " + (item.unit || r?.u || "each"),
-        money(item.amount),
-      ),
-    );
-  }
+  const note = estimateNote(a.items, stock);
+  if (note) d.append(note);
+  costLines(d, a.items, stock);
   const plan = details(extra, "Sheet layouts & panel schedule");
   plan.append(
     node(
@@ -1156,7 +1180,7 @@ function designPage() {
   const b = x.brief;
   params = { ...(x.design?.p || x.initial) };
   // Designs saved before worktop shaping have a plain rectangular flap.
-  for (const k of ["cornerR", "notch", "grommets", "grommetD"])
+  for (const k of ["cornerR", "notch", "grommets", "grommetD", "monitors", "lock"])
     params[k] ??= specs.find((s) => s[0] === k)[2];
   stock = fsParse(x.csv);
   const output = node("div"),
@@ -1225,6 +1249,17 @@ function designPage() {
     node(
       "p",
       "Cut by the CNC: rounded front corners, grommet holes near the hinge edge, and a 30 mm deep notch centred on the hinge edge. Priced per feature from the SHAPE row in Prices.",
+    ),
+  );
+  const addons = details(panel, "Add-ons");
+  group(addons, [
+    ["monitors", "Monitor mounts (0–2)"],
+    ["lock", "Worktop lock (0 or 1)"],
+  ]);
+  addons.append(
+    node(
+      "p",
+      "Each mount is a slim VESA plate on an 18 mm ply backing plate inside the box; the lock is a keyed cam in the worktop. Priced from the MONMOUNT and LOCK rows in Prices, plus 0.5 workshop hours each.",
     ),
   );
   const labour = details(panel, "Labour, contingency & margin");
@@ -1308,7 +1343,13 @@ function designPage() {
       );
       if (a.sample)
         output.append(
-          node("p", "Sample costs · For pricing only. Do not cut.", "flag"),
+          node(
+            "p",
+            (a.items.some((i) => i.status === "estimate")
+              ? a.items.filter((i) => i.status === "estimate").length + " of " + a.items.length + " costs are estimates"
+              : "Not every price is supplier confirmed") + " · For pricing only. Do not cut.",
+            "flag",
+          ),
         );
       workshop(params, m, a);
       model = { ...params };
@@ -1328,7 +1369,9 @@ function reviewPage() {
   const d = x.design,
     q = x.quick,
     priced = desk || custom,
-    amount = priced ? d.cost.price : q.target,
+    // An F/S 02 draft is priced again from today's Prices sheet, so show that.
+    now = desk && x.current && !x.current.problem ? x.current : null,
+    amount = now ? now.target : priced ? d.cost.price : q.target,
     tax = Math.round(amount * x.rates.gst * 100) / 100;
   const history = x.history,
     latest = history.at(-1);
@@ -1337,11 +1380,18 @@ function reviewPage() {
     node("div", money(Math.round(amount * 100) / 100 + tax), "amount"),
     line("Quick Quote before GST", money(q.target)),
     line(
-      priced ? "Saved design before GST" : "Estimate before GST",
+      now ? "Saved design at today's prices, before GST" : priced ? "Saved design before GST" : "Estimate before GST",
       money(amount),
     ),
     line("GST", money(tax)),
   );
+  if (now) {
+    const reviewStock = fsParse(x.csv),
+      note = estimateNote(now.items, reviewStock);
+    if (note) panel.append(note);
+    costLines(details(panel, "Every cost, line by line"), now.items, reviewStock);
+  }
+  if (desk && x.current?.problem) panel.append(node("p", "The saved design can't be priced: " + x.current.problem, "problem"));
   if (custom && d.kind === "estimate")
     panel.append(
       ...d.cost.sections.map((s) => line(s.name, money(s.price))),
@@ -1365,7 +1415,7 @@ function reviewPage() {
   const flags = [
     x.test && "Test project",
     !x.brief.verified && "Provisional measurements",
-    (!priced || d.cost?.sample || x.rates.approved !== 1) && "Unverified rates",
+    (!priced || (now || d.cost)?.sample || x.rates.approved !== 1) && "Rates not supplier confirmed",
     x.rates.identity !== 1 && "Business details unconfirmed",
   ].filter(Boolean);
   if (flags.length)

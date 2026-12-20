@@ -272,12 +272,20 @@ function tools() {
     $("price").textContent = $("basis").textContent = "";
     return;
   }
-  $("price").textContent = x.quick.pending ? x.quick.range : "AUD " + x.quick.target.toLocaleString("en-AU");
+  // With a saved F/S 02 design, show what that design costs at today's
+  // Prices sheet; otherwise the Quick Quote for the brief.
+  const cur = x.current && !x.current.problem ? x.current : null,
+    shown = cur || x.quick;
+  $("price").textContent = shown.pending ? shown.range : "AUD " + shown.target.toLocaleString("en-AU");
   $("basis").textContent =
-    (x.quick.pending ? "" : x.quick.range + " · ") +
-    "Quick Quote · " +
-    x.quick.tax +
-    (x.rates.approved === 1 ? "" : " · sample rates");
+    (shown.pending ? "" : shown.range + " · ") +
+    (cur ? "Saved design at today's prices" : "Quick Quote") +
+    " · " +
+    shown.tax +
+    firmness(shown.items) +
+    (x.rates.approved === 1 ? "" : " · rates not yet approved in Studio Rates") +
+    (cur && Math.abs(cur.target - x.quick.target) >= 0.01 ? " · Quick Quote for the brief AUD " + x.quick.target.toLocaleString("en-AU") : "") +
+    (x.current?.problem ? " · Saved design can't be priced: " + x.current.problem : "");
   $("summary").textContent = [
     b.product === "FS02" && b.layout && b.layout !== "full" ? form.elements.layout.selectedOptions[0]?.textContent : "",
     b.width ? b.width + " mm wide" : "",
@@ -289,6 +297,12 @@ function tools() {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+// How many of a price's lines are estimates rather than checked prices.
+function firmness(items) {
+  if (!items?.length) return "";
+  const est = items.filter((i) => i.status === "estimate");
+  return est.length ? " · " + est.length + " of " + items.length + " costs are estimates" : " · every cost is a checked price";
 }
 const issueReady = () => [
   ["Supplier rates approved in Studio Rates", x.rates.approved === 1],

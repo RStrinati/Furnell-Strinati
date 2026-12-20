@@ -26,10 +26,26 @@ export function workshop(kind, snap, released, files) {
     return file(G.nest(layout, p, released), "application/dxf", name + "-nest.dxf");
   if (kind === "parts")
     return file(cutCSV(layout, snap.ref, released), "text/csv; charset=utf-8", name + "-parts.csv");
-  const hardware = (snap.design.cost?.items || []).filter((i) =>
-    ["RUNNER", "FOLD", "LIGHT", "FINISH"].includes(i.code),
-  );
-  const labels = { RUNNER: "Drawer runner pairs", FOLD: "Desk hinge, stays and mounting", LIGHT: "LED lighting and cable management", FINISH: "Finish and consumables" };
+  const labels = {
+    RUNNER: "Drawer runner pairs",
+    FOLD: "Desk hinge, stays and mounting",
+    LIGHT: "LED lighting and cable management",
+    PIANO: "Stainless piano hinge, 1200 mm (cut to the worktop)",
+    PIANO1800: "Stainless piano hinge, 1800 mm (cut to the worktop)",
+    STAY: "Locking worktop stays (one left, one right)",
+    CATCH: "Concealed magnetic catches",
+    RAIL: "F/S hang rail: aluminium cleat pairs, 1220 mm",
+    FIXKIT: "Wall fixing kits (screws or anchors for the wall)",
+    CONNECT: "Cabinet connector bolts",
+    LEDCH: "Recessed LED profile, 2 m",
+    LEDSTRIP: "24 V LED strip, 2 m",
+    DRIVER: "24 V plug-in LED driver",
+    SENSOR: "Door sensor switch",
+    MONMOUNT: "Slim VESA monitor mounts",
+    LOCK: "Keyed worktop lock",
+    FINISH: "Finish and consumables",
+  };
+  const hardware = (snap.design.cost?.items || []).filter((i) => i.code in labels);
   const rows = (cells, tag = "td") => "<tr>" + cells.map((c) => "<" + tag + ">" + esc(c) + "</" + tag + ">").join("") + "</tr>";
   const html =
     '<!doctype html><html lang="en-AU"><meta charset="utf-8"><title>' + esc(snap.ref) + " · Assembly and installation</title>" +

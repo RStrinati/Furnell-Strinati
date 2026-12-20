@@ -482,3 +482,11 @@ body:has(#editor[open]) {
   margin-top: 8px;
   background: #f3f1ec;
 }
+/* How firm each cost is (Prices Status column). */
+.line small[class^="firm-"] {
+  font-weight: normal;
+  white-space: nowrap;
+}
+.line small.firm-estimate {
+  color: var(--rust);
+}

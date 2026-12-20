@@ -11,6 +11,8 @@ import {
   bays,
   fromImport,
   estimateCost,
+  ADDONS,
+  addonHours,
 } from "../dist/engines.mjs";
 import { SPECS, briefProblems } from "../dist/rules.js";
 // One FS02 product specification, shared with the call sheet (rules.js).
@@ -61,9 +63,15 @@ export function study(b, p0, stock) {
   const layout = b.layout ?? "full";
   check(p.layout === layout, "Update the brief first to change the layout");
   const has = bays(p);
+  // Add-ons (monitor mounts, lock) are left out of a design that has none,
+  // so designs and quotations saved before add-ons compare unchanged.
+  for (const k of ADDONS) if (p[k] === 0) delete p[k];
   for (const [k, label, , min, max] of fields)
     check(
-      Number.isFinite(p[k]) && ((k in has && !has[k]) ? p[k] === 0 : p[k] >= min && p[k] <= max),
+      (ADDONS.includes(k) && p[k] == null) ||
+        (Number.isInteger(ADDONS.includes(k) ? p[k] : 0) &&
+          Number.isFinite(p[k]) &&
+          ((k in has && !has[k]) ? p[k] === 0 : p[k] >= min && p[k] <= max)),
       "Check " + label,
     );
   check(
@@ -260,7 +268,7 @@ export function estimate(b, rates, stock, design) {
     }
     const q = estimateFrom(a, rates.gst || 0);
     check(Number.isFinite(q.target) && q.target > 0, "Review missing rates");
-    return { ...q, p };
+    return { ...q, p, items: a.items };
   }
   const p = {
     product: b.product === "FS02" ? "Custom workdesk" : "Entertainment unit",
