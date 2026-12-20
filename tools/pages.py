@@ -184,7 +184,7 @@ mtm = head("Made-to-measure Foldaway Office — Furnell Strinati",
 <section id="options" class="section product-grid" aria-labelledby="options-title">
   <div><p class="eyebrow">Made to measure</p><h2 id="options-title">Three ways to start.</h2><p>Every made-to-measure desk starts with a drawing of your wall to approve.</p></div>
   <div class="cards">
-    <article><h3>Desk only</h3><p>Cabinet and fold-down desktop.</p><p class="guide">From {tbc("price-desk", "$2,800")}</p></article>
+    <article><h3>Desk only</h3><p>Cabinet and fold-down desktop.</p><p class="guide">Quoted for your wall</p></article>
     <article><h3>Desk with storage</h3><p>Plus shelves, cupboards or drawers.</p><p class="guide">From {tbc("price-storage", "$4,500")}</p></article>
     <article><h3>Integrated wall</h3><p>Part of a full wall of joinery.</p><p class="guide">From {tbc("price-wall", "$7,500")}</p></article>
     <p class="note provisional">Provisional guide prices. Your written quotation is the price.</p>
