@@ -1,60 +1,60 @@
 {
  "basis": "CNC-cut, AUD including GST; sent is before freight",
- "source": "fs02-sketchup/models/ready/prices.csv, Prices sheet updated 2026-12-20",
+ "source": "fs02-sketchup/models/ready/prices.csv, Prices sheet updated 2026-12-20 with the F/S hang rail and fixing kit",
  "approved": "Rico, 2026-12-20: Keep prices per CNC and on the site",
  "models": {
   "100": {
    "ply": {
-    "fitted": 4031,
-    "sent": 3616
+    "fitted": 4118,
+    "sent": 3703
    },
    "mdf": {
-    "fitted": 4996,
-    "sent": 4581
+    "fitted": 5083,
+    "sent": 4668
    },
    "white": {
-    "fitted": 4389,
-    "sent": 3975
+    "fitted": 4476,
+    "sent": 4061
    },
    "oak": {
-    "fitted": 4517,
-    "sent": 4102
+    "fitted": 4604,
+    "sent": 4189
    }
   },
   "120": {
    "ply": {
-    "fitted": 4135,
-    "sent": 3720
+    "fitted": 4222,
+    "sent": 3807
    },
    "mdf": {
-    "fitted": 5232,
-    "sent": 4817
+    "fitted": 5319,
+    "sent": 4904
    },
    "white": {
-    "fitted": 4507,
-    "sent": 4092
+    "fitted": 4594,
+    "sent": 4179
    },
    "oak": {
-    "fitted": 4635,
-    "sent": 4220
+    "fitted": 4722,
+    "sent": 4307
    }
   },
   "160": {
    "ply": {
-    "fitted": 4620,
-    "sent": 4205
+    "fitted": 4750,
+    "sent": 4335
    },
    "mdf": {
-    "fitted": 5756,
-    "sent": 5341
+    "fitted": 5886,
+    "sent": 5471
    },
    "white": {
-    "fitted": 4897,
-    "sent": 4483
+    "fitted": 5028,
+    "sent": 4613
    },
    "oak": {
-    "fitted": 5153,
-    "sent": 4738
+    "fitted": 5283,
+    "sent": 4869
    }
   }
  }

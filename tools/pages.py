@@ -154,7 +154,7 @@ for ref, w, suits in MODELS:
     </dl>
     {finish_table(ref)}
     <p><a class="button" href="foldaway-office.html?model=m{ref}#configure" data-model="m{ref}">Enquire about this desk</a> <button type="button" class="text-link view3d" data-view="FS02-{ref}" aria-controls="viewer">View in 3D</button></p>
-    <details class="more"><summary>What's included</summary><ul><li>Birch plywood with a natural oil finish. Other finishes are chosen in the enquiry.</li><li>An LED light that turns on as you open it.</li><li>Two cable outlets, locking stays and magnetic catches.</li></ul></details>
+    <details class="more"><summary>What's included</summary><ul><li>Birch plywood with a natural oil finish. Other finishes are chosen in the enquiry.</li><li>An LED light that turns on as you open it.</li><li>Two cable outlets, locking stays and magnetic catches.</li><li>The F/S hang rail: a wall plate fixed to studs or masonry, with an aluminium cleat the desk hangs on. We supply the right fixings for your wall.</li></ul></details>
     <details class="more"><summary>Fitted or sent</summary><ul><li>Fitted by us in Melbourne and Sydney.</li><li>Or sent assembled and ready to hang, with a wall kit and a plug-in light, so no electrician is needed.</li></ul></details>
   </div>
   <div id="viewer" class="viewer" hidden>
