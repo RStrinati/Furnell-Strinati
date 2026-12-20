@@ -15,8 +15,8 @@ def from_price(ref):
 def finish_table(ref):
     if not PRICES: return ""
     rows = "".join(f'<tr><th scope="row">{name}</th><td>{price(f"{ref}-{k}-fitted", PRICES["models"][ref][k]["fitted"])}</td><td>{price(f"{ref}-{k}-sent", PRICES["models"][ref][k]["sent"])}</td></tr>' for k, name in FINISH_NAMES)
-    return f'<table class="finish-prices"><caption>Prices by finish, including GST</caption><thead><tr><th scope="col">Finish</th><th scope="col">Fitted</th><th scope="col">Sent ready to hang</th></tr></thead><tbody>{rows}</tbody></table><p class="note">Sent ready to hang is before freight. We confirm the price in writing once we've checked your wall.</p>'
-PRICE_NOTE = "Prices include GST. We confirm yours in writing once we've checked your wall." if PRICES else "Prices for the three ready-to-order desks are being finalised. Ask and we'll send one."
+    return f'<table class="finish-prices"><caption>Prices by finish, including GST</caption><thead><tr><th scope="col">Finish</th><th scope="col">Fitted</th><th scope="col">Sent ready to hang</th></tr></thead><tbody>{rows}</tbody></table><p class="note">Sent ready to hang is before freight. We confirm the price in writing once we have checked your wall.</p>'
+PRICE_NOTE = "Prices include GST. We confirm yours in writing once we have checked your wall." if PRICES else "Prices for the three ready-to-order desks are being finalised. Ask and we'll send one."
 PRICE_DATA = f'<script type="application/json" id="fs-prices">{json.dumps({r: {k: v["fitted"] for k, v in m.items()} for r, m in PRICES["models"].items()})}</script>' if PRICES else ""
 
 def head(title, desc, path, image, extra=""):
