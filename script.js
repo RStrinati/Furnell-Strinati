@@ -285,6 +285,9 @@ if (typeof document !== 'undefined') {
     });
     form.addEventListener('submit', (event) => event.preventDefault());
   }
+  const priceTag = document.getElementById('fs-prices');
+  let PRICE_DATA = {};
+  try { if (priceTag) PRICE_DATA = JSON.parse(priceTag.textContent); } catch (e) {}
   const drawing = document.getElementById('wall-drawing');
   const caption = document.getElementById('plan-caption');
   const wallSize = document.getElementById('wall-size');
@@ -296,7 +299,9 @@ if (typeof document !== 'undefined') {
     if (model) {
       const finish = s.finish && s.finish !== 'ply' ? '-' + s.finish : '';
       drawing.innerHTML = `<img src="assets/desks/fs02-${model}${finish}.webp" width="1000" height="1000" alt="F/S 02 · ${model} in ${FINISHES[s.finish || 'ply'][0].toLowerCase()}, open">`;
-      if (caption) caption.textContent = 'F/S 02 · ' + model + ' in ' + FINISHES[s.finish || 'ply'][0].toLowerCase() + ', open. Colours are indicative.';
+      const fitted = PRICE_DATA[model] && PRICE_DATA[model][s.finish || 'ply'];
+      const cost = fitted ? (s.finish ? ': ' : ': from ') + '$' + fitted.toLocaleString('en-AU') + ' fitted, including GST' : '';
+      if (caption) caption.textContent = 'F/S 02 · ' + model + ' in ' + FINISHES[s.finish || 'ply'][0].toLowerCase() + ', open' + cost + '. Colours are indicative.';
     } else {
       drawing.innerHTML = wallDrawing(s);
       if (caption) caption.textContent = 'Indicative front view, closed. The dashed line is the desktop when open. A made-to-measure design is drawn from the site measure.';

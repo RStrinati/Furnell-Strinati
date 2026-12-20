@@ -65,7 +65,7 @@ for (const [name, html] of Object.entries(pages)) {
   });
 
   test(`${name}: prices and sizes appear only as marked provisional values; no internal tools or Studio links`, () => {
-    const outside = html.replace(/<span class="tbc" data-placeholder="[a-z-]+">[^<]*<\/span>/g, "");
+    const outside = html.replace(/<span class="tbc" data-placeholder="[a-z-]+">[^<]*<\/span>/g, "").replace(/<span class="price" data-price="[a-z0-9-]+">[^<]*<\/span>/g, "").replace(/<script type="application\/json" id="fs-prices">[^<]*<\/script>/, "");
     assert.doesNotMatch(outside, /\$\s?\d|\bAUD\b|\d+\s?%/, "a price figure outside a data-placeholder span");
     assert.doesNotMatch(outside, /\d\s?mm\b/, "a dimension outside a data-placeholder span");
     if (/data-placeholder="price/.test(html)) assert.match(html, /Provisional guide prices|Price to be confirmed/, "provisional prices must say so");
@@ -169,7 +169,25 @@ test("the three ready-to-order models carry into the drawing and the enquiry", (
     assert.match(pages[`fs02-${key.slice(1)}.html`], new RegExp(`data-model="${key}"`));
     assert.match(html, new RegExp(`name="configuration" value="${key}"`));
   }
-  assert.doesNotMatch(html.replace(/<span class="tbc"[^>]*>[^<]*<\/span>/g, ""), /4,272|3,857|\$4|\$3/, "model prices wait for Rico's approval");
+});
+
+test("confirmed desk prices on the pages match tools/prices.json, which Rico approved", () => {
+  let prices = null;
+  try { prices = JSON.parse(read("tools/prices.json")); } catch {}
+  for (const [file, html] of Object.entries(pages)) {
+    const spans = [...html.matchAll(/<span class="price" data-price="(\d+)-([a-z]+)-(fitted|sent)">\$([\d,]+)<\/span>/g)];
+    if (!prices) { assert.equal(spans.length, 0, `${file}: no prices until tools/prices.json exists`); continue; }
+    for (const [, ref, finish, kind, shown] of spans) assert.equal(Number(shown.replace(/,/g, "")), Math.round(prices.models[ref][finish][kind]), `${file} ${ref} ${finish} ${kind}`);
+  }
+  if (!prices) return;
+  for (const ref of ["100", "120", "160"]) {
+    const page = pages[`fs02-${ref}.html`];
+    for (const f of ["ply", "white", "oak", "mdf"]) for (const k of ["fitted", "sent"]) assert.match(page, new RegExp(`data-price="${ref}-${f}-${k}"`));
+    assert.match(page, /including GST/);
+    assert.match(pages["foldaway-office.html"], new RegExp(`data-price="${ref}-ply-fitted"`));
+  }
+  const data = JSON.parse(pages["foldaway-office.html"].match(/id="fs-prices">([^<]*)</)[1]);
+  assert.equal(data["120"].oak, prices.models["120"].oak.fitted);
 });
 
 test("each ready-to-order model has open and closed 3D files and a View in 3D button", () => {

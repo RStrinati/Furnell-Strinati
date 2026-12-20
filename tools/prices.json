@@ -1,0 +1,61 @@
+{
+ "basis": "CNC-cut, AUD including GST; sent is before freight",
+ "source": "fs02-sketchup/models/ready/prices.csv, Prices sheet updated 2026-12-20",
+ "approved": "Rico, 2026-12-20: Keep prices per CNC and on the site",
+ "models": {
+  "100": {
+   "ply": {
+    "fitted": 4031,
+    "sent": 3616
+   },
+   "mdf": {
+    "fitted": 4996,
+    "sent": 4581
+   },
+   "white": {
+    "fitted": 4389,
+    "sent": 3975
+   },
+   "oak": {
+    "fitted": 4517,
+    "sent": 4102
+   }
+  },
+  "120": {
+   "ply": {
+    "fitted": 4135,
+    "sent": 3720
+   },
+   "mdf": {
+    "fitted": 5232,
+    "sent": 4817
+   },
+   "white": {
+    "fitted": 4507,
+    "sent": 4092
+   },
+   "oak": {
+    "fitted": 4635,
+    "sent": 4220
+   }
+  },
+  "160": {
+   "ply": {
+    "fitted": 4620,
+    "sent": 4205
+   },
+   "mdf": {
+    "fitted": 5756,
+    "sent": 5341
+   },
+   "white": {
+    "fitted": 4897,
+    "sent": 4483
+   },
+   "oak": {
+    "fitted": 5153,
+    "sent": 4738
+   }
+  }
+ }
+}

@@ -1,7 +1,23 @@
 # Writes the public pages. Run from the repo root: python3 tools/pages.py
 BASE = "https://rstrinati.github.io/Furnell-Strinati/"
-V = "fs12"
+V = "fs13"
 def tbc(key, text): return f'<span class="tbc" data-placeholder="{key}">{text}</span>'
+import json, os
+# Confirmed prices (incl GST, CNC-cut) come from tools/prices.json. With no file, pages say "Price to be confirmed".
+PRICES = json.load(open("tools/prices.json")) if os.path.exists("tools/prices.json") else None
+FINISH_NAMES = [("ply", "Birch plywood"), ("white", "White melamine"), ("oak", "Oak board"), ("mdf", "Painted MDF")]
+def money(n): return f"${n:,.0f}"
+def price(key, n): return f'<span class="price" data-price="{key}">{money(n)}</span>'
+def from_price(ref):
+    if not PRICES: return tbc("price-model", "Price to be confirmed")
+    n = PRICES["models"][ref]["ply"]["fitted"]
+    return f'From {price(f"{ref}-ply-fitted", n)} fitted'
+def finish_table(ref):
+    if not PRICES: return ""
+    rows = "".join(f'<tr><th scope="row">{name}</th><td>{price(f"{ref}-{k}-fitted", PRICES["models"][ref][k]["fitted"])}</td><td>{price(f"{ref}-{k}-sent", PRICES["models"][ref][k]["sent"])}</td></tr>' for k, name in FINISH_NAMES)
+    return f'<table class="finish-prices"><caption>Prices by finish, including GST</caption><thead><tr><th scope="col">Finish</th><th scope="col">Fitted</th><th scope="col">Sent ready to hang</th></tr></thead><tbody>{rows}</tbody></table><p class="note">Sent ready to hang is before freight. We confirm the price in writing once we have checked your wall.</p>'
+PRICE_NOTE = "Prices include GST. We confirm yours in writing once we have checked your wall." if PRICES else "Prices for the three ready-to-order desks are being finalised. Ask and we'll send one."
+PRICE_DATA = f'<script type="application/json" id="fs-prices">{json.dumps({r: {k: v["fitted"] for k, v in m.items()} for r, m in PRICES["models"].items()})}</script>' if PRICES else ""
 
 def head(title, desc, path, image, extra=""):
     return f'''<!doctype html>
@@ -22,7 +38,7 @@ MODELS = [
 def tiles(heading_id):
     out = []
     for ref, w, suits in MODELS:
-        out.append(f'''<a class="tile" href="fs02-{ref}.html"><span class="tile-image"><img src="assets/desks/fs02-{ref}.webp" width="1000" height="1000" loading="lazy" decoding="async" alt="F/S 02 · {ref} desk, open"></span><span class="tile-name">F/S 02 · {ref}</span><span class="tile-line">{tbc("model-width", f"{w} mm")} wide</span><span class="tile-price">{tbc("price-model", "Price to be confirmed")}</span></a>''')
+        out.append(f'''<a class="tile" href="fs02-{ref}.html"><span class="tile-image"><img src="assets/desks/fs02-{ref}.webp" width="1000" height="1000" loading="lazy" decoding="async" alt="F/S 02 · {ref} desk, open"></span><span class="tile-name">F/S 02 · {ref}</span><span class="tile-line">{tbc("model-width", f"{w} mm")} wide</span><span class="tile-price">{from_price(ref)}</span></a>''')
     out.append(f'''<a class="tile" href="made-to-measure.html"><span class="tile-image photo"><img src="assets/foldaway/desk-front.webp" width="1536" height="1152" loading="lazy" decoding="async" alt="A made-to-measure Foldaway Office, installed, with shelves and drawers beside the desk"></span><span class="tile-name">Made to measure</span><span class="tile-line">Sized to your wall, with storage beside</span><span class="tile-price">Quoted for your wall</span></a>''')
     return '<div class="tiles">' + "".join(out) + '</div>'
 
@@ -40,7 +56,7 @@ office = head("Foldaway Office — Furnell Strinati, Melbourne and Sydney",
 <section id="desks" class="section desks" aria-labelledby="desks-title">
   <h2 id="desks-title">Choose your desk.</h2>
   {tiles("desks-title")}
-  <p class="note provisional">Prices for the three ready-to-order desks are being finalised. Ask and we'll send one.</p>
+  <p class="note provisional">{PRICE_NOTE}</p>
 </section>
 
 <section id="fitted" class="section product-grid fitted" aria-labelledby="fitted-title">
@@ -107,7 +123,7 @@ office = head("Foldaway Office — Furnell Strinati, Melbourne and Sydney",
     </div>
   </form>
 </section>
-</main>
+{PRICE_DATA}</main>
 ''' + FOOT
 open("foldaway-office.html", "w").write(office)
 
@@ -128,7 +144,7 @@ for ref, w, suits in MODELS:
   <div class="desk-info">
     <p class="eyebrow"><a href="foldaway-office.html#desks">Foldaway Office</a> / Ready to order</p>
     <h1 id="desk-title">F/S 02 · {ref}</h1>
-    <p class="desk-price">{tbc("price-model", "Price to be confirmed")}</p>
+    <p class="desk-price">{from_price(ref)}{", including GST" if PRICES else ""}</p>
     <p class="lead">{suits} Folds flat to the wall when work is done.</p>
     <dl class="spec">
       <dt>Width</dt><dd>{tbc("model-width", f"{w} mm")}</dd>
@@ -136,6 +152,7 @@ for ref, w, suits in MODELS:
       <dt>Desktop</dt><dd>{tbc("open-depth", "600 mm")} deep, at {tbc("desk-height", "750 mm")}</dd>
       <dt>Open</dt><dd>About {tbc("clearance", "848 mm")} from the wall</dd>
     </dl>
+    {finish_table(ref)}
     <p><a class="button" href="foldaway-office.html?model=m{ref}#configure" data-model="m{ref}">Enquire about this desk</a> <button type="button" class="text-link view3d" data-view="FS02-{ref}" aria-controls="viewer">View in 3D</button></p>
     <details class="more"><summary>What's included</summary><ul><li>Birch plywood with a natural oil finish. Other finishes are chosen in the enquiry.</li><li>An LED light that turns on as you open it.</li><li>Two cable outlets, locking stays and magnetic catches.</li></ul></details>
     <details class="more"><summary>Fitted or sent</summary><ul><li>Fitted by us in Melbourne and Sydney.</li><li>Or sent assembled and ready to hang, with a wall kit and a plug-in light, so no electrician is needed.</li></ul></details>
