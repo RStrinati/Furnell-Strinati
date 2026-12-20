@@ -25,7 +25,7 @@ write(
       "function ",
       "function ",
     ) +
-    "\nexport {build,cost,fsParse,cutCSV,estimateFrom,defaults,worktop,nest,cutlist,importBuild,importDefaults,importCost,layouts,bays,estimateDefaults,fromImport,linePrice,estimateCost,TIMBER,timberPack,supplierOrder,STARTERS,applyTemplate,DESIGN_SECTION,fromDesign,readBundle}",
+    "\nexport {build,cost,fsParse,cutCSV,estimateFrom,defaults,worktop,nest,cutlist,importBuild,importDefaults,importCost,layouts,bays,estimateDefaults,fromImport,linePrice,estimateCost,TIMBER,timberPack,supplierOrder,STARTERS,applyTemplate,DESIGN_SECTION,fromDesign,readBundle,rateStatus,hardware,addonHours,ADDON_HOURS,ADDONS}",
 );
 write(
   "dist/calculator.js",

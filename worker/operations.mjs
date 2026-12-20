@@ -16,6 +16,7 @@ import { appointments, calendar } from "./calendar.mjs";
 import { archive, pdf, record, invoicePdf, variationPdf } from "./quote.mjs";
 import { readFlow, advance, pay, status, addVariation, decideVariation, phase } from "./flow.mjs";
 import { workshop } from "./pack.mjs";
+import { estimateFrom, addonHours } from "../dist/engines.mjs";
 import { records, fit } from "./records.mjs";
 import { receive, read as readBlob, ref as blobRef } from "./blobs.mjs";
 const [ops, template, supplier] = [
@@ -462,6 +463,17 @@ export async function operations(api, store, e, path, d, email) {
   }
   const { rates, stockRows } = await getRates();
   const quick = estimate(brief, rates, stockRows, design);
+  // The saved F/S 02 design priced from today's Prices sheet, line by line,
+  // so the project page shows what a new revision would cost now.
+  const current = () => {
+    if (brief.product !== "FS02" || !design?.p) return null;
+    try {
+      const fs = study(brief, design.p, stockRows);
+      return { ...estimateFrom(fs.cost, rates.gst || 0), items: fs.cost.items };
+    } catch (e) {
+      return { problem: e.message };
+    }
+  };
   if (action === "project")
     return {
       ...info,
@@ -474,6 +486,7 @@ export async function operations(api, store, e, path, d, email) {
       })),
       rates,
       quick,
+      current: current(),
       csv: csv(stockRows),
       initial: initial(brief, rates),
       flow: status(flow, context()),
@@ -558,7 +571,7 @@ export async function operations(api, store, e, path, d, email) {
     amount,
     gst: +(amount * rates.gst).toFixed(2),
     cost: fs ? +fs.cost.loaded.toFixed(2) : quick.cost,
-    hours: fs ? (fs.kind === "estimate" ? fs.cost.hours : fs.p.design + fs.p.shop + fs.p.install) : "",
+    hours: fs ? (fs.kind === "estimate" ? fs.cost.hours : fs.p.design + fs.p.shop + addonHours(fs.p) + fs.p.install) : "",
     sample: !fs || fs.cost.sample || rates.approved !== 1,
     date: new Date().toISOString().slice(0, 10),
   };

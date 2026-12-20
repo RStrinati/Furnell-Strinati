@@ -1382,3 +1382,85 @@ test("quotes are subject to site measure until the site is measured; deposit def
   assert.doesNotMatch(measured, /site measure/);
   assert.match(measured, /Measurements checked/);
 });
+
+// The detail's hardware rows, as in the Prices sheet: checked web prices and two estimates.
+const detailRows = [
+  ["PIANO", "Piano hinge 1200", "each", 30.59, "WEB PRICE", "Ovesco", "1200mm", "2026-12-18", 0, 1200, 32, "x", "Ex GST"],
+  ["PIANO1800", "Piano hinge 1800", "each", 57.08, "WEB PRICE", "Ovesco", "1800mm", "2026-12-18", 0, 1800, 32, "x", "Ex GST"],
+  ["STAY", "Locking lid stay", "each", 40.38, "WEB PRICE - CHECK", "Essentra", "0794", "2026-12-20", 0, 292, 0, "x", "Average"],
+  ["CATCH", "Magnetic catch", "each", 79.05, "WEB PRICE - CHECK PACK", "Bowens", "PLS24", "2026-12-18", 0, 0, 0, "x", "less GST"],
+  ["RAIL", "Hang rail pair 1220", "each", 25.2, "WEB PRICE", "Shopfittings", "Type B", "2026-12-20", 0, 1220, 0, "x", "ex GST"],
+  ["FIXKIT", "Wall fixing kit", "each", 25, "SAMPLE", "", "", "", 0, 0, 0, "x", "Illustrative only"],
+  ["CONNECT", "Connector bolt", "each", 0.24, "WEB PRICE - CHECK", "Bunnings", "0035535", "2026-12-18", 0, 0, 0, "x", "12 pack"],
+  ["LEDCH", "LED profile 2 m", "each", 49.09, "WEB PRICE - CHECK", "Lighting Style", "12444", "2026-12-18", 8, 2000, 17, "x", "a metre"],
+  ["LEDSTRIP", "LED strip 2 m", "each", 39.24, "WEB PRICE - CHECK", "Lighting Superstore", "PLEX", "2026-12-18", 0, 2000, 0, "x", "a reel"],
+  ["DRIVER", "LED driver", "each", 41.5, "WEB PRICE", "Linear Lux", "GST40A24", "2026-12-18", 0, 0, 0, "x", "less GST"],
+  ["SENSOR", "Door sensor", "each", 50, "WEB PRICE", "Online Lighting", "HV9283", "2026-12-18", 0, 0, 0, "x", "less GST"],
+  ["MONMOUNT", "VESA mount", "each", 12.31, "WEB PRICE", "PB Tech", "WMB201", "2026-12-20", 0, 0, 0, "x", "ex GST"],
+  ["LOCK", "Cabinet lock", "each", 16.27, "WEB PRICE", "RS", "192-9655", "2026-12-20", 0, 0, 0, "x", "ex GST"],
+  ["PLYV", "Verified board", "sheet", 10, "VERIFIED", "Plyco", "V1", "2026-12-20", 18, 2400, 1200, "x", "Quote 123"],
+];
+const detailStock = [stock[0], ...stock.slice(1), ...detailRows];
+
+test("F/S 02 prices the detail's hardware item by item once Prices has the rows, and marks estimates", async () => {
+  const { build, cost, fsParse } = await import("../dist/engines.mjs");
+  const rates2 = fsParse(csvRows(detailStock));
+  assert.equal(rates2.get("PIANO").status, "checked");
+  assert.equal(rates2.get("FIXKIT").status, "estimate");
+  assert.equal(rates2.get("PLYV").status, "verified");
+  assert.equal(rates2.get("CUT").status, "estimate");
+  // Desk only, 1000 wide: the ready-to-order F/S 02 · 100.
+  const b = { ...brief, layout: "desk", width: 1000, height: 1150, depth: 400, drawers: 0, shelves: 0, trays: 0, led: true };
+  const p = { ...initial(b, rates), design: 1, shop: 10, install: 4, grommets: 2, grommetD: 60, cornerR: 20 };
+  const a = cost(p, build(p), rates2, "stock"),
+    qty = Object.fromEntries(a.items.map((i) => [i.code, i.qty]));
+  assert.equal(qty.FOLD, undefined, "no lump sum for the mechanism");
+  assert.equal(qty.LIGHT, undefined, "no lump sum for the lighting");
+  assert.deepEqual(
+    [qty.PIANO, qty.STAY, qty.CATCH, qty.RAIL, qty.FIXKIT, qty.LEDCH, qty.LEDSTRIP, qty.DRIVER, qty.SENSOR, qty.CONNECT],
+    [1, 2, 2, 1, 1, 1, 1, 1, 1, undefined],
+  );
+  assert.ok(a.items.every((i) => ["verified", "checked", "estimate"].includes(i.status)));
+  assert.equal(a.items.find((i) => i.code === "PIANO").status, "checked");
+  assert.equal(a.items.find((i) => i.code === "FIXKIT").status, "estimate");
+  // Wider worktops take the 1800 hinge; a full layout has a rail per box and bolts where boxes meet.
+  const wide = { ...initial({ ...b, width: 1600 }, rates) };
+  assert.ok(cost(wide, build(wide), rates2, "stock").items.some((i) => i.code === "PIANO1800"));
+  const full = initial(brief, rates),
+    fq = Object.fromEntries(cost(full, build(full), rates2, "stock").items.map((i) => [i.code, i.qty]));
+  assert.equal(fq.FIXKIT, 3);
+  assert.equal(fq.CONNECT, 8);
+  assert.equal(fq.RAIL, [full.left, full.centre, full.right].reduce((n, w) => n + Math.ceil((w - 36) / 1220), 0));
+  // Add-ons: mount and lock rows, plus half an hour of workshop time each.
+  const more = cost({ ...p, monitors: 1, lock: 1 }, build(p), rates2, "stock"),
+    mq = Object.fromEntries(more.items.map((i) => [i.code, i.qty]));
+  assert.equal(mq.MONMOUNT, 1);
+  assert.equal(mq.LOCK, 1);
+  assert.equal(mq.SHOP, 11);
+  // Without the detail's rows, the old allowances are used (older price lists keep working).
+  const old = cost(p, build(p), fsParse(csvRows(stock)), "stock");
+  assert.ok(old.items.some((i) => i.code === "FOLD") && old.items.some((i) => i.code === "LIGHT"));
+  assert.ok(!old.items.some((i) => i.code === "PIANO"));
+});
+
+test("add-ons stay out of designs without them, so earlier quotations still match", () => {
+  const p = initial(brief, rates);
+  assert.ok(!("monitors" in p) && !("lock" in p), "no add-ons by default");
+  const s = study(brief, { ...p, monitors: 0, lock: 0 }, stock);
+  assert.ok(!("monitors" in s.p) && !("lock" in s.p));
+  assert.deepEqual(study(brief, p, stock).p, s.p);
+  const withLock = study(brief, { ...p, lock: 1 }, detailStock);
+  assert.equal(withLock.p.lock, 1);
+  assert.ok(withLock.cost.items.some((i) => i.code === "LOCK"));
+  assert.throws(() => study(brief, { ...p, monitors: 3 }, detailStock), /Monitor mounts/);
+  assert.throws(() => study(brief, { ...p, lock: 0.5 }, detailStock), /Worktop lock/);
+});
+
+test("the project shows the saved design at today's prices, line by line", async () => {
+  const { go } = fixture();
+  await go("configure/" + id, { version: 0, brief: { ...brief, verified: true }, tune: {} });
+  const y = await go("project/" + id);
+  assert.equal(y.current.target, y.quick.target, "unchanged design matches Quick Quote");
+  assert.ok(y.current.items.length && y.current.items.every((i) => i.status));
+  assert.ok(y.quick.items.length, "Quick Quote lists its lines too");
+});

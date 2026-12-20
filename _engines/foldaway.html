@@ -19,7 +19,7 @@
 <p id="total"></p><div id="lines"></div><small>Internal estimate before GST. Prices stay in this tab. Study files contain dimensions, hours and margin assumptions. Send only the cutter exports.</small></section>
 <section><h2>03　Panel schedule · RFQ only</h2><p>Assumed blank sizes only. No hinge recesses, slide drilling or hardware clearances have been approved. Raw rectangular blanks, square cut, no edging or machining. Please check yield, grain, saw allowance and stock availability. Sheet positions are indicative, measured from the upper left. No assembly, finishing or installation required.</p>
 <div class="private"><button id="csv">Download cutter CSV</button> <button onclick="window.print()">Print / save cutter PDF</button> <button id="mail">Download email draft + CSV</button><p>Open the draft in a compatible mail app, add the cutter’s address and review the attachment. Nothing sends automatically. Include the PDF if required.</p></div>
-<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Side bay height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["cornerR","Front corner radius",0,0,150],["notch","Cable notch width",0,0,600],["grommets","Cable grommets",0,0,3],["grommetD","Grommet hole diameter",60,35,80],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["sheetL","Sheet length",2400,1200,4000],["sheetW","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["desktop","Desktop height",750,650,800],["centreH","Centre box height",720,400,1500],["drop","Side bay drop below desk",480,0,1200],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90]];
+<div id="cut"></div></section><div id="maps" class="two"></div></div><script>const fields=[["left","Left bay",400,150,1100],["centre","Desk bay",1200,500,2300],["right","Printer bay",600,300,1100],["height","Side bay height",1150,700,2300],["depth","Centre depth",200,100,600],["wing","Side depth",400,180,750],["leaf","Flap depth",600,300,950],["cornerR","Front corner radius",0,0,150],["notch","Cable notch width",0,0,600],["grommets","Cable grommets",0,0,3],["grommetD","Grommet hole diameter",60,35,80],["shelves","Left shelves",3,0,10],["trays","Paper dividers",3,0,8],["drawers","Drawers",3,0,6],["drawer","Drawer pitch",120,70,240],["clearance","Runner gap / side",13,5,25],["sheetL","Sheet length",2400,1200,4000],["sheetW","Sheet width",1200,600,2200],["kerf","Saw kerf",3.2,1,8],["trim","Trim / edge",5,0,50],["desktop","Desktop height",750,650,800],["centreH","Centre box height",720,400,1500],["drop","Side bay drop below desk",480,0,1200],["design","Design hours",4,0,200],["shop","Workshop hours",16,0,500],["install","Install person-hours",6,0,200],["risk","Contingency %",10,0,100],["margin","Gross margin %",30,0,90],["monitors","Monitor mounts",0,0,2],["lock","Worktop lock",0,0,1]];
 // Worktop outline in the flap blank: u across the width (a, along grain), v from the hinge edge (0) to the free front edge (d).
 // Lines and arcs, traced anticlockwise, plus round holes. Shared by pricing, the 3D view, CNC files and the install guide.
 function worktop(p,a,d){
@@ -80,6 +80,30 @@ function nest(parts,p){
  sh.free.push(...[right,below].filter(r=>r.a>0&&r.d>0))}
  return {parts,sheets}
 }
+// How firm a Prices row is: 'verified' (supplier confirmed, Status VERIFIED), 'checked' (a web price with supplier, SKU and date) or 'estimate'.
+function rateStatus(t,s,k,d,b){
+ t=String(t||'').trim().toUpperCase();
+ if(t==='VERIFIED'&&s&&k&&d&&b&&b!=='Illustrative only')return 'verified';
+ return /^WEB PRICE/.test(t)&&s&&k&&d?'checked':'estimate'
+}
+// Workshop hours added for each monitor mount (backing plate) and for the worktop lock.
+const ADDON_HOURS=0.5,ADDONS=['monitors','lock'];
+const addonHours=p=>ADDON_HOURS*((+p.monitors||0)+(+p.lock||0));
+// The 1:1 detail's bought hardware for an F/S 02 (the SketchUp extension draws the same pieces):
+// piano hinge, two locking stays, two magnetic catches, the F/S hang rail and a fixing kit per box,
+// connector bolts where boxes meet, the recessed LED set, and the monitor mount and lock add-ons.
+const HANG_RAIL=1220;
+function hardware(p){
+ const boxes=[p.left,p.centre,p.right].filter(w=>w>0),c=p.centre,fw=c-42,hw=[];
+ const add=(code,qty,unit='each')=>{if(qty>0)hw.push([code,qty,unit])};
+ if(fw<=1200)add('PIANO',1);else add('PIANO1800',Math.ceil(fw/1800));
+ add('STAY',2);add('CATCH',2);
+ add('RAIL',boxes.reduce((n,w)=>n+Math.ceil((w-36)/HANG_RAIL),0));add('FIXKIT',boxes.length);
+ add('CONNECT',4*(boxes.length-1));
+ if(p.led!==false){const n=Math.ceil((c-56)/2000);add('LEDCH',n);add('LEDSTRIP',n);add('DRIVER',1);add('SENSOR',1)}
+ add('MONMOUNT',+p.monitors||0);add('LOCK',+p.lock||0);
+ return hw
+}
 function cost(p,m,rates,mode){
  let items=[],sample=false;
  function line(code,qty,unit,t){
@@ -88,16 +112,28 @@ function cost(p,m,rates,mode){
  if(!r||r.u!==unit||!Number.isFinite(r.price))throw Error('Check cost and unit for '+code);
  if(t&&(r.h!==t||r.l!==p.sheetL||r.w!==p.sheetW))throw Error('Match '+code+' dimensions to the selected stock.');
  if(!r.ok)sample=true;
- items.push({code,qty,amount:Math.round(qty*r.price*100)/100})}
+ items.push({code,qty,amount:Math.round(qty*r.price*100)/100,status:r.status||(r.ok?'verified':'estimate')})}
  if(mode==='package')line('PANELS',1,'job');else{
  for(let t of [18,12,6])line('PLY'+String(t).padStart(2,'0'),m.sheets.filter(sh=>sh.t===t).length,'sheet',t);
  line('CUT',1,'job')}
- line('DELIVERY',1,'job');line('FOLD',1,'job');line('RUNNER',p.drawers,'pair');if(p.led!==false)line('LIGHT',1,'job');line('FINISH',1,'job');
- line('DESIGN',p.design,'hour');line('SHOP',p.shop,'hour');line('INSTALL',p.install,'hour');line('OVERHEAD',1,'job');
+ line('DELIVERY',1,'job');
+ // Itemised hardware once the price list has the detail's rows; until then the old FOLD and LIGHT allowances.
+ const hw=hardware(p),has=c=>rates.has(c),fold=['STAY','CATCH'].every(has)&&has(p.centre-42>1200?'PIANO1800':'PIANO'),light=['LEDCH','LEDSTRIP','DRIVER','SENSOR'].every(has);
+ const lit=p.led!==false;
+ if(!fold)line('FOLD',1,'job');
+ line('RUNNER',p.drawers,'pair');
+ if(lit&&!light)line('LIGHT',1,'job');
+ for(const [code,qty,unit] of hw){
+  if(['PIANO','PIANO1800','STAY','CATCH'].includes(code)&&!fold)continue;
+  if(['LEDCH','LEDSTRIP','DRIVER','SENSOR'].includes(code)&&!light)continue;
+  if(['RAIL','FIXKIT','CONNECT'].includes(code)&&!has(code))continue;
+  line(code,qty,unit)}
+ line('FINISH',1,'job');
+ line('DESIGN',p.design,'hour');line('SHOP',p.shop+addonHours(p),'hour');line('INSTALL',p.install,'hour');line('OVERHEAD',1,'job');
  // Worktop shaping: corners, notch and each grommet (machining plus cap). Priced from a SHAPE row (unit 'each') when the price list has one.
  const shaped=m.parts.reduce((n,v)=>n+(v.shape?.features||0),0);
- if(shaped){if(rates.get('SHAPE'))line('SHAPE',shaped,'each');else{items.push({code:'SHAPE',qty:shaped,amount:shaped*30});sample=true}}
- if(+p.extra>0)items.push({code:'EXTRA',qty:1,amount:Math.round(p.extra*100)/100});
+ if(shaped){if(rates.get('SHAPE'))line('SHAPE',shaped,'each');else{items.push({code:'SHAPE',qty:shaped,amount:shaped*30,status:'estimate'});sample=true}}
+ if(+p.extra>0)items.push({code:'EXTRA',qty:1,amount:Math.round(p.extra*100)/100,status:'estimate'});
  let base=items.reduce((a,b)=>a+b.amount,0),loaded=base*(1+p.risk/100);
  return {items,base,loaded,price:loaded/(1-p.margin/100),sample}
 }
@@ -109,6 +145,7 @@ function estimateFrom(a,gst){
 // Default F/S 02 layout for a brief. Shared by Studio's server and call sheet.
 function defaults(b,r={}){
  const p=Object.fromEntries(fields.map(([k,,v])=>[k,v])),num=v=>typeof v==='number'&&Number.isFinite(v),pct=(v,d)=>num(v)?Math.round(v*10000)/100:d;
+ for(const k of ADDONS)delete p[k]; // none by default; a design keeps them only when chosen
  const layout=b.layout??'full',has=bays({layout}),centreH=Math.max(p.centreH,p.leaf+120);
  // Full: desk about 6/11 of the width (up to 1180), printer bay 3/11, shelving the rest.
  // One side bay: desk about 2/3 (up to 1180), the bay the rest (up to 1100). Desk only: the whole width.
@@ -327,7 +364,7 @@ function fsParse(raw){
  const map=new Map();for(const [c,n,u,p,t,s,k,d,h,l,w,url,b] of lines){if(!c)continue;
  if(!/^[A-Z][A-Z0-9_-]*$/.test(c)||map.has(c))throw Error('Invalid or duplicate product code: '+c);
  let price=p&&/^[0-9]+(\.\d+)?$/.test(p)?Number(p):NaN;
- map.set(c,{c,n,u,price,s,k,h:+h,l:+l,w:+w,ok:t==='VERIFIED'&&!!(s&&k&&d&&b&&b!=='Illustrative only')})}
+ map.set(c,{c,n,u,price,s,k,h:+h,l:+l,w:+w,ok:t==='VERIFIED'&&!!(s&&k&&d&&b&&b!=='Illustrative only'),status:rateStatus(t,s,k,d,b)})}
  return map
 }
 const el=id=>document.getElementById(id);
@@ -357,7 +394,7 @@ function draft(m,ref,p){
 el('csv').onclick=()=>download(current.ref+'-RFQ.csv',cutCSV(current.m,current.ref),'text/csv');
 el('mail').onclick=()=>download(current.ref+'-RFQ.eml',draft(current.m,current.ref,current.p),'message/rfc822');
 el('save').onclick=()=>{if(current)download(current.ref+'-internal.json',JSON.stringify({product:'FS02',ref:current.ref,p:current.p}),'application/json')};
-el('open').onchange=async e=>{try{let a=JSON.parse(await e.target.files[0].text());if(a.product!=='FS02'||!fields.every(([k])=>Number.isFinite(a.p[k])))throw Error('Choose an FS 02 study');for(let [k] of fields)el(k).value=a.p[k];el('ref').value=a.ref;draw()}catch(err){alert(err.message)}e.target.value=''};
+el('open').onchange=async e=>{try{let a=JSON.parse(await e.target.files[0].text());if(a.product!=='FS02'||!fields.every(([k])=>ADDONS.includes(k)||Number.isFinite(a.p[k])))throw Error('Choose an FS 02 study');for(let [k] of fields)el(k).value=a.p[k]??0;el('ref').value=a.ref;draw()}catch(err){alert(err.message)}e.target.value=''};
 el('file').onchange=async e=>{try{rates=fsParse(await e.target.files[0].text());draw()}catch(err){rates=null;draw();el('total').textContent=err.message}};
 el('clear').onclick=()=>{rates=null;el('file').value='';draw()};
 for(let id of ['dims','hours','ref','mode'])el(id).addEventListener('input',draw);draw();
