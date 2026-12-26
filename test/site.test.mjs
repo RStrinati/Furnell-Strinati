@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { intake } from "../worker/model.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html"].map((f) => [f, read(f)]));
+const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html"].map((f) => [f, read(f)]));
 const sandbox = { module: { exports: {} }, URLSearchParams };
 vm.runInNewContext(read("script.js"), sandbox);
 const site = sandbox.module.exports;
@@ -53,7 +53,7 @@ test("the enquiry link prefills only the Comments question of the existing form"
 
 for (const [name, html] of Object.entries(pages)) {
   test(`${name}: images have alt text and dimensions; AI images are labelled`, () => {
-    for (const img of html.match(/<img\b[^>]*>/g)) {
+    for (const img of html.match(/<img\b[^>]*>/g) || []) {
       assert.match(img, /\balt="[^"]+"/, img);
       assert.match(img, /\bwidth="\d+"/, img);
       assert.match(img, /\bheight="\d+"/, img);
@@ -216,4 +216,25 @@ test("the desk grid shows each model with a picture, and the enquiry offers the 
   for (const m of ["100", "120", "160"])
     for (const f of ["", "-WHITE", "-OAK", "-MDF"])
       for (const c of ["", "-closed"]) assert.ok(readFileSync(new URL(`../assets/models/FS02-${m}${f}${c}.glb`, import.meta.url)).length > 1000);
+});
+
+test("Offcut Series enquiries prefill only Comments and reach Studio as one job, not a workdesk", () => {
+  const html = pages["offcut-series.html"];
+  const links = [...html.matchAll(/data-offcut href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  assert.equal(links.length, 7, "one link per piece plus the main enquiry");
+  for (const href of links) {
+    const url = new URL(href);
+    assert.equal(url.origin + url.pathname, site.FORM_URL);
+    assert.deepEqual([...url.searchParams.keys()].filter((k) => k.startsWith("entry.")), ["entry.839337160"]);
+    const comments = url.searchParams.get("entry.839337160");
+    assert.match(comments, /^Offcut Series enquiry/);
+    const jobs = intake([], [["26/12/2026 10:00:00", "Alex Client", "alex@example.org", "Fitzroy", "", comments]]);
+    assert.equal(jobs.length, 1, comments);
+    assert.notEqual(jobs[0][6], "Custom workdesk", comments);
+  }
+  assert.doesNotMatch(html, /data-enquire/, "the desk selections must not overwrite marble enquiries");
+});
+
+test("every public page links to the Offcut Series", () => {
+  for (const [name, html] of Object.entries(pages)) assert.match(html, /<a href="offcut-series.html">Offcut Series<\/a>/, name);
 });

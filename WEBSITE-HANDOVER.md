@@ -76,3 +76,10 @@ Ad link pattern: `foldaway-office.html?city=sydney&utm_source=facebook&utm_mediu
 - The "Closed" and "Opening and closing" boxes on the Foldaway Office page are hidden (`hidden` on `.photo-slots`) until the closed photo and the opening clip exist. Remove `hidden` and swap each placeholder `div` for the image or video.
 - Their captions now sit under each box instead of overlapping the section heading.
 - The homepage line above the main heading now reads Melbourne and Sydney.
+
+## Offcut Series shop page (branch `site/offcut-series`, 26 December 2026, not merged)
+
+- New page `offcut-series.html` for the marble offcut pieces: six numbered pieces (first three as the first release), each with stone and finish placeholders, "Price on enquiry" and its own enquiry link.
+- Each enquiry link opens the existing Google Form with only Comments prefilled ("Offcut Series enquiry: No. 0X, …"). They use `data-offcut`, not `data-enquire`, so the saved desk choices don't overwrite them. Studio registers them as one job each with product "To confirm"; the comment text avoids the word that would class them as a workdesk.
+- "Offcut Series" is added to the nav on every public page.
+- Open before merging: stone names per piece, stone and finish options, photos (grey "Photo to come" blocks now), collection and delivery wording, prices or "Price on enquiry", and agreement with Patrick to add marble objects to the F/S offer.
