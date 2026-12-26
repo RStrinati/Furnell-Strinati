@@ -124,3 +124,46 @@ span.price{background:none}
 /* Generated Offcut Series images (Dec 26). */
 figure.piece-image{margin:0 0 16px;position:relative;display:block;background:#ECEAE4}figure.piece-image img{display:block;width:100%;height:100%;object-fit:cover}figure.piece-image figcaption{position:absolute;left:10px;bottom:8px;color:var(--ink);font-size:11px;letter-spacing:.5px;text-transform:none;opacity:.7}
 .offcut-hero img{position:static;width:100%;height:auto}
+/* Offer clarity redesign (Dec 26): the three offers on the first screen. */
+.home-hero{padding:56px 7% 64px;border-bottom:1px solid var(--line)}
+.home-intro{display:grid;grid-template-columns:1.25fr 1fr;gap:40px 8%;align-items:end;margin-bottom:44px}
+.home-intro h1{font-size:clamp(42px,4.4vw,68px);margin-bottom:0}
+.home-intro .eyebrow{margin-bottom:20px}
+.home-lead .lead{font-size:19px;line-height:1.5;max-width:430px;margin-bottom:14px}
+.home-lead .text-link{font-size:14px}
+.offers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.offer{display:flex;flex-direction:column;gap:4px;height:100%;color:inherit}
+.offer-image{position:relative;display:block;aspect-ratio:3/2;overflow:hidden;background:#ECEAE4;margin-bottom:14px}
+.offer-image img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .4s}
+.offer:hover .offer-image img{transform:scale(1.03)}
+.offer-tag{position:absolute;left:10px;bottom:8px;background:#F6F4EEd9;color:var(--ink);font-size:11px;letter-spacing:.3px;padding:2px 7px}
+.offer-kind{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:600;opacity:.75}
+.offer-name{font-size:26px;letter-spacing:-.6px;line-height:1.2}
+.offer-line{font-size:15px;line-height:1.5;flex:1;max-width:340px}
+.offer-cta{align-self:start;margin-top:8px;font-size:14px;border-bottom:1px solid;padding-bottom:2px}
+.offer:hover .offer-cta{text-decoration:none;border-bottom-width:2px}
+.offer:hover .offer-name{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+/* Consistent left-aligned headings and stone-toned render tiles. */
+.desks h2,.desks .eyebrow{text-align:left}.tiles{text-align:left}
+.tile-image{background:#ECEAE4;position:relative}.tile-image:not(.photo):not(.stone) img{mix-blend-mode:multiply}
+.desk-images img#desk-main,.desk-thumbs img{background:transparent;mix-blend-mode:multiply}
+.objects-preview{border-top:1px solid var(--line)}
+.split-head{display:grid;grid-template-columns:1fr 1fr;gap:20px 8%;align-items:end;margin-bottom:34px}.split-head h2{margin-bottom:0}.split-head>p{max-width:460px;margin:0}
+.objects-preview .tiles+p{margin:30px 0 0}
+/* Enquiry routes. */
+.routes{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.routes li{border-top:1px solid #ffffff33;padding:22px 0}.routes li:last-child{border-bottom:1px solid #ffffff33}
+.routes h3{font-size:24px;margin-bottom:6px}.routes p{margin-bottom:12px;font-size:15px}.routes .note{margin:12px 0 0}
+/* Footer links. */
+.foot-nav{display:flex;gap:18px}.foot-nav a:hover{text-decoration:underline}
+/* Hero images stay within the first screen; heroes size to their content. */
+.hero{min-height:0}.hero-image img{max-height:min(76vh,720px);object-fit:cover}
+/* Offcut Series cards line up; sub-group heading reads as a sub-group. */
+.pieces .piece{display:flex;flex-direction:column}.piece .piece-spec{margin-top:auto}
+.later-title{font-size:clamp(24px,2vw,30px);letter-spacing:-.6px;margin:80px 0 22px}
+@media(max-width:900px){.home-intro{grid-template-columns:1fr;gap:18px}.offers{gap:18px}.offer-name{font-size:22px}.split-head{grid-template-columns:1fr}}
+@media(max-width:700px){.home-hero{padding:32px 6% 40px}.home-intro{margin-bottom:26px}.home-intro h1{font-size:40px;letter-spacing:-2px}.home-lead .lead{font-size:17px}
+.offers{grid-template-columns:1fr;gap:0}.offers li{border-top:1px solid var(--line)}.offers li:last-child{border-bottom:1px solid var(--line)}
+.offer{display:grid;grid-template-columns:104px 1fr;column-gap:16px;row-gap:2px;padding:14px 0;align-items:start}
+.offer-image{grid-row:1/5;aspect-ratio:1/1;margin:0}.offer-tag{display:none}.offer-tag.gen{display:block;left:4px;bottom:4px;font-size:9px;padding:1px 4px}.offer-name{font-size:20px}.offer-line{font-size:14px}.offer-cta{margin-top:4px;font-size:13px}
+footer .foot-nav{flex-wrap:wrap}}

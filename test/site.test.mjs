@@ -95,8 +95,7 @@ for (const [name, html] of Object.entries(pages)) {
 }
 
 test("the public pages link to each other and keep the existing enquiry form", () => {
-  assert.match(pages["index.html"], /class="button" href="foldaway-office.html#desks">Choose your desk</);
-  assert.match(pages["index.html"], /Made for<br>the way<br>you live\./);
+  for (const href of ["foldaway-office.html#desks", "offcut-series.html", "commissions.html"]) assert.match(pages["index.html"].slice(0, pages["index.html"].indexOf('id="foldaway"')), new RegExp(`class="offer" href="${href}"`), "the hero shows all three offers: " + href);
   assert.match(pages["index.html"], /id="foldaway"/, "existing #foldaway links still land");
   for (const f of ["index.html", "foldaway-office.html"]) assert.match(pages[f], /data-enquire[^>]*href="https:\/\/forms\.gle\/fJ7GCY5B9RoqRQf9A"/, "works without JavaScript");
 });
@@ -220,7 +219,7 @@ test("the desk grid shows each model with a picture, and the enquiry offers the 
 
 test("Offcut Series enquiries prefill only Comments and reach Studio as one job, not a workdesk", () => {
   const html = pages["offcut-series.html"];
-  const links = [...html.matchAll(/data-offcut href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  const links = [...html.matchAll(/data-offcut[^>]*href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
   assert.equal(links.length, 7, "one link per piece plus the main enquiry");
   for (const href of links) {
     const url = new URL(href);
@@ -235,13 +234,17 @@ test("Offcut Series enquiries prefill only Comments and reach Studio as one job,
   assert.doesNotMatch(html, /data-enquire/, "the desk selections must not overwrite marble enquiries");
 });
 
-test("every public page has the same nav: Furniture, Objects, Commissions, Studio, Enquire", () => {
+test("every public page has the same nav: Furniture, Objects, Commissions, Studio, Enquire (to the page's own enquiry where it has one)", () => {
   for (const [name, html] of Object.entries(pages))
-    assert.match(html, /<nav id="navigation"><a href="foldaway-office.html#desks">Furniture<\/a><a href="offcut-series.html">Objects<\/a><a href="commissions.html">Commissions<\/a><a href=".\/#studio">Studio<\/a><a class="button small" href="foldaway-office.html#configure">Enquire<\/a><\/nav>/, name);
+    assert.match(html, /<nav id="navigation"><a href="foldaway-office.html#desks">Furniture<\/a><a href="offcut-series.html">Objects<\/a><a href="commissions.html">Commissions<\/a><a href=".\/#studio">Studio<\/a><a class="button small" href="(?:foldaway-office.html#configure|#enquire)">Enquire<\/a><\/nav>/, name);
+});
+
+test("no visitor-facing square-bracket placeholders remain", () => {
+  for (const [name, html] of Object.entries(pages)) assert.doesNotMatch(html.replace(/<script[\s\S]*?<\/script>/g, ""), />\[[^\]<]+\]</, name);
 });
 
 test("commission enquiries prefill only Comments and reach Studio as one job", () => {
-  const links = [...pages["commissions.html"].matchAll(/data-brief href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  const links = [...pages["commissions.html"].matchAll(/data-brief[^>]*href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
   assert.ok(links.length >= 1);
   for (const href of links) {
     const url = new URL(href);
