@@ -91,3 +91,17 @@ Ad link pattern: `foldaway-office.html?city=sydney&utm_source=facebook&utm_mediu
 - New `commissions.html`: fitted joinery in timber, stone or both, a four-step brief-to-installation process and an enquiry link (`data-brief`, Comments only: "Commission enquiry: fitted joinery").
 - `offcut-series.html` now sits under Objects; No. 06 side table is called the first piece of stone furniture, drawn the way the timber furniture is.
 - Marble structures added to Commissions on Rico's word (26 Dec), marked "scope and approvals to confirm". Open, design fee and revisions, and the line about the side table sharing the timber design process (Rico said "probably").
+
+## Offer clarity redesign (branch `site/offer-clarity`, 26 December 2026, not merged)
+
+From the graphical audit of the live site (Claude Doc "F/S website graphical audit, 26 Dec 2026").
+
+- Homepage hero: "Timber and stone, drawn and made in Melbourne." with three picture tiles for Furniture (desk render), Objects (generated Offcut image, labelled) and Commissions (front installation photo). The old "Made for the way you live" hero is gone; `#foldaway` and `#studio` anchors stay.
+- New homepage Objects preview (four pieces), one merged "How we make" section, and an enquiry band with three routes (desk, stone piece, commission).
+- Enquire in the nav goes to the page's own `#enquire` on the homepage, Objects and Commissions; desk pages keep the configurator.
+- Commissions: the two bracketed placeholders now read as plain sentences. They are still `data-placeholder` spans (`structures-scope`, `design-fee`) to replace with confirmed wording.
+- Offcut Series: travertine is no longer called a marble; cards line up; "Also in the series" is a sub-heading. All Google Form links open in a new tab.
+- Desk renders sit on the stone tone (multiply blend) instead of white squares; headings left-aligned; sections share the logo's left edge; hero images capped to the screen height.
+- Footer names furniture, objects and joinery in timber and stone, with links to the three.
+- Test changes: the old hero assertion now checks the three offer tiles; the nav test allows `#enquire`; a new test fails on any visible square-bracket placeholder.
+- Still to check: "drawn by two architects" (kept), and desk prices vs the 20 Dec discussion (unchanged).
