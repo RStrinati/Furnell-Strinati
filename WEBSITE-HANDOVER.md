@@ -90,4 +90,4 @@ Ad link pattern: `foldaway-office.html?city=sydney&utm_source=facebook&utm_mediu
 - Nav on every public page: Furniture · Objects · Commissions · Studio · Enquire. Made to measure is still reached from the desk tiles and the Commissions page.
 - New `commissions.html`: fitted joinery in timber, stone or both, a four-step brief-to-installation process and an enquiry link (`data-brief`, Comments only: "Commission enquiry: fitted joinery").
 - `offcut-series.html` now sits under Objects; No. 06 side table is called the first piece of stone furniture, drawn the way the timber furniture is.
-- Open: whether marble structures belong on the site (outside the 20 Dec scope), design fee and revisions, and the line about the side table sharing the timber design process (Rico said "probably").
+- Marble structures added to Commissions on Rico's word (26 Dec), marked "scope and approvals to confirm". Open, design fee and revisions, and the line about the side table sharing the timber design process (Rico said "probably").
