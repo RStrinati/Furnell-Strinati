@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { intake } from "../worker/model.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html"].map((f) => [f, read(f)]));
+const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html", "commissions.html"].map((f) => [f, read(f)]));
 const sandbox = { module: { exports: {} }, URLSearchParams };
 vm.runInNewContext(read("script.js"), sandbox);
 const site = sandbox.module.exports;
@@ -235,6 +235,19 @@ test("Offcut Series enquiries prefill only Comments and reach Studio as one job,
   assert.doesNotMatch(html, /data-enquire/, "the desk selections must not overwrite marble enquiries");
 });
 
-test("every public page links to the Offcut Series", () => {
-  for (const [name, html] of Object.entries(pages)) assert.match(html, /<a href="offcut-series.html">Offcut Series<\/a>/, name);
+test("every public page has the same nav: Furniture, Objects, Commissions, Studio, Enquire", () => {
+  for (const [name, html] of Object.entries(pages))
+    assert.match(html, /<nav id="navigation"><a href="foldaway-office.html#desks">Furniture<\/a><a href="offcut-series.html">Objects<\/a><a href="commissions.html">Commissions<\/a><a href=".\/#studio">Studio<\/a><a class="button small" href="foldaway-office.html#configure">Enquire<\/a><\/nav>/, name);
+});
+
+test("commission enquiries prefill only Comments and reach Studio as one job", () => {
+  const links = [...pages["commissions.html"].matchAll(/data-brief href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  assert.ok(links.length >= 1);
+  for (const href of links) {
+    const url = new URL(href);
+    assert.equal(url.origin + url.pathname, site.FORM_URL);
+    assert.deepEqual([...url.searchParams.keys()].filter((k) => k.startsWith("entry.")), ["entry.839337160"]);
+    const jobs = intake([], [["26/12/2026 11:00:00", "Jo Client", "jo@example.org", "Northcote", "", url.searchParams.get("entry.839337160")]]);
+    assert.equal(jobs.length, 1);
+  }
 });

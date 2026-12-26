@@ -116,3 +116,8 @@ span.price{background:none}
 .piece .guide{font-weight:600;margin:10px 0 12px}.later-title{font-size:clamp(28px,2.6vw,40px)}
 @media(max-width:900px){.pieces{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:650px){.pieces{grid-template-columns:1fr;gap:34px}.offcut-hero .piece-image{min-height:300px}}
+/* Studio statement and three ways in (draft, Dec 26). */
+.statement{font-size:21px;line-height:1.5;max-width:620px}
+.ways{border-top:1px solid var(--line)}.way-list{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}.way{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--ink);padding-top:20px;color:inherit}.way-name{font-size:28px;letter-spacing:-.6px}.way-line{font-size:15px;flex:1}.way .text-link{align-self:start;font-size:14px}
+.later-note{max-width:560px;font-size:15px;margin:-14px 0 30px}
+@media(max-width:900px){.way-list{grid-template-columns:1fr}}

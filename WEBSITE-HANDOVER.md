@@ -83,3 +83,11 @@ Ad link pattern: `foldaway-office.html?city=sydney&utm_source=facebook&utm_mediu
 - Each enquiry link opens the existing Google Form with only Comments prefilled ("Offcut Series enquiry: No. 0X, …"). They use `data-offcut`, not `data-enquire`, so the saved desk choices don't overwrite them. Studio registers them as one job each with product "To confirm"; the comment text avoids the word that would class them as a workdesk.
 - "Offcut Series" is added to the nav on every public page.
 - Open before merging: stone names per piece, stone and finish options, photos (grey "Photo to come" blocks now), collection and delivery wording, prices or "Price on enquiry", and agreement with Patrick to add marble objects to the F/S offer.
+
+### Restructure into Furniture, Objects and Commissions (same branch, 26 December 2026)
+
+- Offering statement on the homepage (`#studio`): a Melbourne design and making studio working in timber and stone, every piece starting as a drawing. Followed by "Two ways of making" (timber, stone, both together) and "Three ways in" (Furniture, Objects, Commissions).
+- Nav on every public page: Furniture · Objects · Commissions · Studio · Enquire. Made to measure is still reached from the desk tiles and the Commissions page.
+- New `commissions.html`: fitted joinery in timber, stone or both, a four-step brief-to-installation process and an enquiry link (`data-brief`, Comments only: "Commission enquiry: fitted joinery").
+- `offcut-series.html` now sits under Objects; No. 06 side table is called the first piece of stone furniture, drawn the way the timber furniture is.
+- Open: whether marble structures belong on the site (outside the 20 Dec scope), design fee and revisions, and the line about the side table sharing the timber design process (Rico said "probably").
