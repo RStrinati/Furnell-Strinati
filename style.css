@@ -121,3 +121,6 @@ span.price{background:none}
 .ways{border-top:1px solid var(--line)}.way-list{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}.way{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--ink);padding-top:20px;color:inherit}.way-name{font-size:28px;letter-spacing:-.6px}.way-line{font-size:15px;flex:1}.way .text-link{align-self:start;font-size:14px}
 .later-note{max-width:560px;font-size:15px;margin:-14px 0 30px}
 @media(max-width:900px){.way-list{grid-template-columns:1fr}}
+/* Generated Offcut Series images (Dec 26). */
+figure.piece-image{margin:0 0 16px;position:relative;display:block;background:#ECEAE4}figure.piece-image img{display:block;width:100%;height:100%;object-fit:cover}figure.piece-image figcaption{position:absolute;left:10px;bottom:8px;color:var(--ink);font-size:11px;letter-spacing:.5px;text-transform:none;opacity:.7}
+.offcut-hero img{position:static;width:100%;height:auto}
