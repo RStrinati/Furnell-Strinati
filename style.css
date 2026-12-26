@@ -140,7 +140,7 @@ figure.piece-image{margin:0 0 16px;position:relative;display:block;background:#E
 .offer-kind{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:600;opacity:.75}
 .offer-name{font-size:26px;letter-spacing:-.6px;line-height:1.2}
 .offer-line{font-size:15px;line-height:1.5;flex:1;max-width:340px}
-.offer-cta{align-self:start;margin-top:8px;font-size:14px;border-bottom:1px solid;padding-bottom:2px}
+.offer-cta{align-self:start;justify-self:start;margin-top:8px;font-size:14px;border-bottom:1px solid;padding-bottom:2px}
 .offer:hover .offer-cta{text-decoration:none;border-bottom-width:2px}
 .offer:hover .offer-name{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 /* Consistent left-aligned headings and stone-toned render tiles. */
@@ -167,3 +167,5 @@ figure.piece-image{margin:0 0 16px;position:relative;display:block;background:#E
 .offer{display:grid;grid-template-columns:104px 1fr;column-gap:16px;row-gap:2px;padding:14px 0;align-items:start}
 .offer-image{grid-row:1/5;aspect-ratio:1/1;margin:0}.offer-tag{display:none}.offer-tag.gen{display:block;left:4px;bottom:4px;font-size:9px;padding:1px 4px}.offer-name{font-size:20px}.offer-line{font-size:14px}.offer-cta{margin-top:4px;font-size:13px}
 footer .foot-nav{flex-wrap:wrap}}
+/* One left edge: sections line up with the logo and the hero copy. */
+@media(min-width:651px){.section,.home-hero{padding-left:5%;padding-right:5%}}
