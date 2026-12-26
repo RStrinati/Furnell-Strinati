@@ -169,3 +169,4 @@ figure.piece-image{margin:0 0 16px;position:relative;display:block;background:#E
 footer .foot-nav{flex-wrap:wrap}}
 /* One left edge: sections line up with the logo and the hero copy. */
 @media(min-width:651px){.section,.home-hero{padding-left:5%;padding-right:5%}}
+.piece>.text-link{align-self:start}
