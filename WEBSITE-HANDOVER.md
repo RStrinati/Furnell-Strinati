@@ -120,3 +120,15 @@ Rico asked for a more design-focused site, premium products made lean. Built on 
 - Offcut Series images are now photorealistic Blender Cycles renders (tools/render_stone_cycles.py, run with the `bpy` package). They are still generated images, labelled as such, not photos of made pieces.
 - Phone fix: the footer links shared the header's phone-menu rules and floated over the page; design.css now keeps them in the footer.
 - Variations live on each product's own page: the homepage shows the Foldaway Office once; sizes, made to measure and the open/closed views are on foldaway-office.html.
+
+## Stone Collection page (branch `site/stone-collection`, 27 December 2026, not merged)
+
+- New page `stone-collection.html` under Objects: four larger stone pieces, each with a lead image, three more images, size, stone, finish, "Price on enquiry" and its own enquiry link (Comments only, starting "Stone Collection enquiry", so Studio intake files it as one job and not as a workdesk).
+  - No. 01 Cross Table: round coffee table, 900 diameter x 400 high, 20 mm Arabescato slab with a 40 mm built-up rounded edge, solid oak base with crossed stretchers. Drawn after Rico's photo of a round marble table on a timber cross base.
+  - No. 02 Ledge Mirror: 700 mm round mirror resting in a slot in a 660 x 140 x 70 Rosso Levanto ledge with a half-round front.
+  - No. 03 Fluted Podium: mitred box in 30 mm vein-cut travertine, fluted on four faces; tall 300 x 300 x 900, low 400 x 400 x 450.
+  - No. 04 Stack Candle Holder: core-drilled Carrara and Nero Portoro discs, stacked; tall (taper) and low (pillar).
+- Homepage collection grid: the four pieces added after the desk. Objects page: a band linking to the Stone Collection.
+- Images: `assets/stone/` (1000 x 1250 WebP and 480 x 600 thumbnails), all generated with `tools/render_stone_collection.py` (Blender Cycles, `pip install bpy==5.3.1`, run `python tools/render_stone_collection.py OUT_DIR [shot ...]`). Every image is labelled "Generated image" on the page; a test checks this.
+- Not decided: names, prices, Patrick's agreement to the larger stone pieces, real photos once pieces are made.
+- `design.css` cache key moved to v=fs3 on every page.

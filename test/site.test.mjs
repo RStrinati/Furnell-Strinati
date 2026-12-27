@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { intake } from "../worker/model.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html", "commissions.html"].map((f) => [f, read(f)]));
+const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html", "stone-collection.html", "commissions.html"].map((f) => [f, read(f)]));
 const sandbox = { module: { exports: {} }, URLSearchParams };
 vm.runInNewContext(read("script.js"), sandbox);
 const site = sandbox.module.exports;
@@ -255,4 +255,33 @@ test("commission enquiries prefill only Comments and reach Studio as one job", (
     const jobs = intake([], [["26/12/2026 11:00:00", "Jo Client", "jo@example.org", "Northcote", "", url.searchParams.get("entry.839337160")]]);
     assert.equal(jobs.length, 1);
   }
+});
+
+test("Stone Collection enquiries prefill only Comments and reach Studio as one job, not a workdesk", () => {
+  const html = pages["stone-collection.html"];
+  const links = [...html.matchAll(/data-stone[^>]*href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  assert.equal(links.length, 5, "one link per piece plus the main enquiry");
+  for (const href of links) {
+    const url = new URL(href);
+    assert.equal(url.origin + url.pathname, site.FORM_URL);
+    assert.deepEqual([...url.searchParams.keys()].filter((k) => k.startsWith("entry.")), ["entry.839337160"]);
+    const comments = url.searchParams.get("entry.839337160");
+    assert.match(comments, /^Stone Collection enquiry/);
+    const jobs = intake([], [["27/12/2026 10:00:00", "Alex Client", "alex@example.org", "Fitzroy", "", comments]]);
+    assert.equal(jobs.length, 1, comments);
+    assert.notEqual(jobs[0][6], "Custom workdesk", comments);
+  }
+  assert.doesNotMatch(html, /data-enquire/, "the desk selections must not overwrite stone enquiries");
+});
+
+test("every Stone Collection image is a WebP on disk and labelled as generated", () => {
+  const html = pages["stone-collection.html"];
+  const srcs = [...html.matchAll(/<img src="(assets\/stone\/[^"?]+)[^"]*"[^>]*alt="([^"]*)"/g)];
+  assert.ok(srcs.length >= 15);
+  for (const [, src, alt] of srcs) {
+    const b = readFileSync(new URL("../" + src, import.meta.url));
+    assert.equal(b.toString("latin1", 8, 12), "WEBP", src);
+    assert.match(alt, /^Generated image/, src);
+  }
+  for (const fig of html.match(/<figure[\s\S]*?<\/figure>/g)) assert.match(fig, /<figcaption>Generated image<\/figcaption>/);
 });
