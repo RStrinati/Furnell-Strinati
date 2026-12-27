@@ -153,7 +153,7 @@ class Scene:
 
 
 def render(scene, size=(1000, 1000), ss=2, margin=0.09, light=(-0.45, -0.75, 0.9), out=None,
-           bg='#ECEAE4', yaw=-35, pitch=32):
+           bg='#ECEAE4', yaw=-35, pitch=32, sweep=0.0):
     W, H = size[0] * ss, size[1] * ss
     yr, pr = math.radians(yaw), math.radians(pitch)
     Rz = np.array([[math.cos(yr), -math.sin(yr), 0], [math.sin(yr), math.cos(yr), 0], [0, 0, 1]])
@@ -217,6 +217,9 @@ def render(scene, size=(1000, 1000), ss=2, margin=0.09, light=(-0.45, -0.75, 0.9
         raster(sx, sy, d, i, 'color')
 
     img = np.tile(hexrgb(bg), (H, W, 1))
+    if sweep:  # studio sweep: lighter at the top, darker towards the front
+        g = np.linspace(1 + sweep, 1 - sweep, H)[:, None, None]
+        img = np.clip(img * g, 0, 1)
     # soft shadow on the ground
     sm = Image.fromarray((shadow * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=10 * ss))
     sm = np.asarray(sm, float) / 255
@@ -327,8 +330,20 @@ def hero():
     return s
 
 
+# Material colour fields for the design-led site (Dec 27): each piece on a backdrop.
+FIELDS = {'offcut-01': '#D6C2A1', 'offcut-02': '#6F8791', 'offcut-03': '#D7BCB2',
+          'offcut-04': '#7F8266', 'offcut-05': '#C6CEC4', 'offcut-06': '#3F5E63', 'offcut-hero': '#3F5E63'}
+
 if __name__ == '__main__':
     out = sys.argv[1]
+    if len(sys.argv) > 2 and sys.argv[2] == 'fields':
+        for name, fn in [('offcut-01', piece01), ('offcut-02', piece02), ('offcut-03', piece03),
+                         ('offcut-04', piece04), ('offcut-05', piece05), ('offcut-06', piece06)]:
+            render(fn(), size=(1000, 1250), margin=0.1, bg=FIELDS[name], sweep=0.07, out=f'{out}/{name}.webp')
+            print(name)
+        render(hero(), size=(1000, 1250), margin=0.07, bg=FIELDS["offcut-hero"], sweep=0.07, out=f'{out}/offcut-hero.webp')
+        print('hero')
+        sys.exit()
     for name, fn in [('offcut-01', piece01), ('offcut-02', piece02), ('offcut-03', piece03),
                      ('offcut-04', piece04), ('offcut-05', piece05), ('offcut-06', piece06)]:
         render(fn(), out=f'{out}/{name}.webp')

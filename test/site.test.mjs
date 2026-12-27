@@ -95,7 +95,7 @@ for (const [name, html] of Object.entries(pages)) {
 }
 
 test("the public pages link to each other and keep the existing enquiry form", () => {
-  for (const href of ["foldaway-office.html#desks", "offcut-series.html", "commissions.html"]) assert.match(pages["index.html"].slice(0, pages["index.html"].indexOf('id="foldaway"')), new RegExp(`class="offer" href="${href}"`), "the hero shows all three offers: " + href);
+  for (const href of ["foldaway-office.html#desks", "offcut-series.html", "commissions.html"]) assert.match(pages["index.html"].slice(0, pages["index.html"].indexOf('id="foldaway"')), new RegExp(`class="offer panel" href="${href}"`), "the hero shows all three offers: " + href);
   assert.match(pages["index.html"], /id="foldaway"/, "existing #foldaway links still land");
   for (const f of ["index.html", "foldaway-office.html"]) assert.match(pages[f], /data-enquire[^>]*href="https:\/\/forms\.gle\/fJ7GCY5B9RoqRQf9A"/, "works without JavaScript");
 });
@@ -201,9 +201,9 @@ test("each ready-to-order model has open and closed 3D files and a View in 3D bu
 });
 
 test("the desk grid shows each model with a picture, and the enquiry offers the four finishes", () => {
-  for (const f of ["index.html", "foldaway-office.html"]) {
-    for (const m of ["100", "120", "160"]) assert.match(pages[f], new RegExp(`class="tile" href="fs02-${m}.html"`));
-    assert.match(pages[f], /class="tile" href="made-to-measure.html"/);
+  for (const [f, cls] of [["index.html", "item"], ["foldaway-office.html", "tile"]]) {
+    for (const m of ["100", "120", "160"]) assert.match(pages[f], new RegExp(`class="${cls}" href="fs02-${m}.html"`));
+    assert.match(pages[f], new RegExp(`class="${cls}" href="made-to-measure.html"`));
   }
   const options = [...pages["foldaway-office.html"].matchAll(/<select id="cfg-finish"[^>]*>([\s\S]*?)<\/select>/g)][0][1];
   assert.deepEqual([...options.matchAll(/value="([a-z]*)"/g)].map((v) => v[1]), ["", "ply", "white", "oak", "mdf"]);

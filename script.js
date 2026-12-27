@@ -312,7 +312,7 @@ if (typeof document !== 'undefined') {
   // Desk pages: open and closed pictures.
   const mainImage = document.getElementById('desk-main');
   document.querySelectorAll('[data-image]').forEach((b) => b.addEventListener('click', () => {
-    if (!mainImage || !/^assets\/desks\/fs02-\d{3}(-closed)?\.webp$/.test(b.dataset.image)) return;
+    if (!mainImage || !/^assets\/desks\/fs02-\d{3}(-closed)?(-field)?\.webp$/.test(b.dataset.image)) return;
     mainImage.src = b.dataset.image;
     mainImage.alt = b.dataset.alt || '';
     document.querySelectorAll('[data-image]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));

@@ -50,7 +50,7 @@ def load(path):
 def lin2srgb(c): return 255 * (np.where(c <= 0.0031308, 12.92*c, 1.055*np.power(c, 1/2.4)-0.055))
 
 
-def render(path, out, yaw=-145, pitch=22, size=1200, ss=2, lines=True):
+def render(path, out, yaw=-145, pitch=22, size=1200, ss=2, lines=True, bg=None, height=None, pad=0.1):
     tris = load(path)
     P = np.array([t[0] for t in tris]); C = np.array([t[1][:3] for t in tris])
     cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
@@ -59,7 +59,6 @@ def render(path, out, yaw=-145, pitch=22, size=1200, ss=2, lines=True):
     V = P @ R.T
     N = size*ss
     xs, ys = V[:,:,0], -V[:,:,1]
-    pad = 0.1
     scale = N*(1-2*pad)/max(np.ptp(xs), np.ptp(ys))
     ox = N/2 - (xs.min()+xs.max())/2*scale; oy = N/2 - (ys.min()+ys.max())/2*scale
     X = xs*scale+ox; Y = ys*scale+oy; Z = V[:,:,2]
@@ -107,7 +106,29 @@ def render(path, out, yaw=-145, pitch=22, size=1200, ss=2, lines=True):
         edge = Image.fromarray(((dz|dc)*255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
         e = np.asarray(edge) > 0
         img[e] = (img[e]*0.35 + np.array([36,37,34])*0.65).astype(np.uint8)
-    Image.fromarray(img).resize((size,size), Image.LANCZOS).save(out)
+    pic = Image.fromarray(img)
+    if bg:  # design-led site (Dec 27): the desk on a colour field, with a soft shadow on the wall
+        mask = fid >= 0
+        edge_px = e if lines else np.zeros_like(mask)
+        h = bg.lstrip('#'); field = np.array([int(h[i:i+2], 16) for i in (0, 2, 4)], float)
+        g = np.linspace(1.06, 0.94, N)[:, None, None]
+        back = np.clip(np.ones((N, N, 3)) * field * g, 0, 255)
+        sh = Image.fromarray((mask*255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(N*0.018))
+        sh = np.roll(np.asarray(sh, float)/255, (int(N*0.025), int(N*0.03)), axis=(0, 1))
+        back = back * (1 - 0.30*sh[..., None])
+        keep = mask | edge_px
+        out_img = np.where(keep[..., None], img, back).astype(np.uint8)
+        pic = Image.fromarray(out_img)
+    if height:  # crop to a portrait frame, centred
+        H = int(N * height / size); top = (N - H)//2 if H < N else 0
+        if H > N:
+            canvas = Image.new('RGB', (N, H), tuple(int(v) for v in np.asarray(pic)[0, 0]))
+            canvas.paste(pic, (0, (H - N)//2)); pic = canvas
+        else:
+            pic = pic.crop((0, top, N, top + H))
+        pic.resize((size, height), Image.LANCZOS).save(out)
+        return
+    pic.resize((size,size), Image.LANCZOS).save(out)
 
 if __name__ == '__main__':
     render(sys.argv[1], sys.argv[2], yaw=float(sys.argv[3]) if len(sys.argv) > 3 else -145)
