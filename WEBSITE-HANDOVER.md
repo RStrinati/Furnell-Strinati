@@ -105,3 +105,13 @@ From the graphical audit of the live site (Claude Doc "F/S website graphical aud
 - Footer names furniture, objects and joinery in timber and stone, with links to the three.
 - Test changes: the old hero assertion now checks the three offer tiles; the nav test allows `#enquire`; a new test fails on any visible square-bracket placeholder.
 - Still to check: "drawn by two architects" (kept), and desk prices vs the 20 Dec discussion (unchanged).
+
+## Design-led redesign (branch `site/design-led` on RStrinati/Furnell-Strinati, 27 December 2026, not merged)
+
+Rico asked for a more design-focused site, premium products made lean. Built on top of `site/offer-clarity` (= live main 33974aa).
+
+- New `design.css` loaded after `style.css` on every page: white ground, Familjen Grotesk (Google Fonts), quiet header with Enquire as an underlined link, light enquiry bands.
+- Homepage: one centred line, then a triptych (Furniture, Objects, Commissions), a Foldaway Office feature showing the desk closed and open, a Collection grid (three desks, made to measure, six stone pieces, name left and price or Enquire right), a Commissions feature, "Premium pieces, made lean." with three facts already on the site, and three enquiry routes.
+- Images: Offcut Series pieces re-rendered as 1000×1250 portraits on colour fields taken from each stone (`tools/render_offcut.py OUT fields`). Desk renders on a sage field with a wall shadow as `fs02-NNN(-closed)-field.webp` and `fs02-120-hero.webp` (`tools/render_glb.py` gains `bg`, `pad`). Finish-variant renders are unchanged for the configurator.
+- `script.js` accepts the `-field` images on the desk pages.
+- Going live: the F/S site now deploys from Strinati-Design/Furnell-Strinati (27 Dec). This branch is on the personal repo, so it has to be brought into the org repo before it can go live.
