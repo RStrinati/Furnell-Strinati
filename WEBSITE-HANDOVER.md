@@ -115,3 +115,8 @@ Rico asked for a more design-focused site, premium products made lean. Built on 
 - Images: Offcut Series pieces re-rendered as 1000×1250 portraits on colour fields taken from each stone (`tools/render_offcut.py OUT fields`). Desk renders on a sage field with a wall shadow as `fs02-NNN(-closed)-field.webp` and `fs02-120-hero.webp` (`tools/render_glb.py` gains `bg`, `pad`). Finish-variant renders are unchanged for the configurator.
 - `script.js` accepts the `-field` images on the desk pages.
 - Going live: the F/S site now deploys from Strinati-Design/Furnell-Strinati (27 Dec). This branch is on the personal repo, so it has to be brought into the org repo before it can go live.
+
+## Stone renders, menu fix, variations (27 Dec)
+- Offcut Series images are now photorealistic Blender Cycles renders (tools/render_stone_cycles.py, run with the `bpy` package). They are still generated images, labelled as such, not photos of made pieces.
+- Phone fix: the footer links shared the header's phone-menu rules and floated over the page; design.css now keeps them in the footer.
+- Variations live on each product's own page: the homepage shows the Foldaway Office once; sizes, made to measure and the open/closed views are on foldaway-office.html.

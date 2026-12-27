@@ -140,3 +140,7 @@ figure.piece-image figcaption{background:#ffffffcc;color:var(--ink);opacity:1;pa
 .feature-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .feature-pair .feature-image{aspect-ratio:1/1}
 .feature-pair .feature-image img{object-fit:cover}
+/* Dec 27: the footer links share the header's phone-menu rules; keep them in the footer flow */
+footer nav.foot-nav{display:flex;position:static;padding:0;background:none;border:0;flex-direction:row;flex-wrap:wrap;gap:18px;font-size:inherit}
+.fold-states .feature-pair{max-width:900px;margin-top:10px}
+.fold-states .note{margin-top:14px}

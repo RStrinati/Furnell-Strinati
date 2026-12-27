@@ -201,10 +201,12 @@ test("each ready-to-order model has open and closed 3D files and a View in 3D bu
 });
 
 test("the desk grid shows each model with a picture, and the enquiry offers the four finishes", () => {
-  for (const [f, cls] of [["index.html", "item"], ["foldaway-office.html", "tile"]]) {
-    for (const m of ["100", "120", "160"]) assert.match(pages[f], new RegExp(`class="${cls}" href="fs02-${m}.html"`));
-    assert.match(pages[f], new RegExp(`class="${cls}" href="made-to-measure.html"`));
-  }
+  for (const m of ["100", "120", "160"]) assert.match(pages["foldaway-office.html"], new RegExp(`class="tile" href="fs02-${m}.html"`));
+  assert.match(pages["foldaway-office.html"], /class="tile" href="made-to-measure.html"/);
+  // Variations live on the desk page; the homepage shows the desk once.
+  assert.match(pages["index.html"], /class="item" href="foldaway-office.html#desks"/);
+  assert.doesNotMatch(pages["index.html"], /class="item" href="fs02-\d{3}\.html"/);
+  assert.match(pages["foldaway-office.html"], /id="open-closed"[\s\S]*fs02-160-closed-field\.webp/);
   const options = [...pages["foldaway-office.html"].matchAll(/<select id="cfg-finish"[^>]*>([\s\S]*?)<\/select>/g)][0][1];
   assert.deepEqual([...options.matchAll(/value="([a-z]*)"/g)].map((v) => v[1]), ["", "ply", "white", "oak", "mdf"]);
   for (const m of ["100", "120", "160"])
