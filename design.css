@@ -125,7 +125,7 @@ figure.piece-image figcaption{background:#ffffffcc;color:var(--ink);opacity:1;pa
   .home-line{padding:26px 5% 22px;text-align:left}
   .home-line h1{font-size:24px}
   .triptych{padding:0 5%;gap:10px}
-  .panel-image{max-height:none}
+  .panel-image{max-height:none;min-height:0;aspect-ratio:3/4}
   .panel-name{font-size:16px;margin-top:8px}
   .panel-line{font-size:13px;line-height:1.35}
   .tag{font-size:10px;left:6px;bottom:6px;padding:0 4px}
