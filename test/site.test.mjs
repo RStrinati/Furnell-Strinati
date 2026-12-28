@@ -59,7 +59,7 @@ for (const [name, html] of Object.entries(pages)) {
       assert.match(img, /\bheight="\d+"/, img);
       if (/ai-visualization/.test(img)) {
         const after = html.slice(html.indexOf(img), html.indexOf(img) + img.length + 200);
-        assert.match(after, /AI-generated/, "AI image must carry a visible AI-generated caption");
+        assert.match(after, /Concept visualisation/, "a concept image must say it is a concept");
       }
     }
   });
@@ -95,8 +95,7 @@ for (const [name, html] of Object.entries(pages)) {
 }
 
 test("the public pages link to each other and keep the existing enquiry form", () => {
-  for (const href of ["foldaway-office.html#desks", "offcut-series.html", "commissions.html"]) assert.match(pages["index.html"].slice(0, pages["index.html"].indexOf('id="foldaway"')), new RegExp(`class="offer panel" href="${href}"`), "the hero shows all three offers: " + href);
-  assert.match(pages["index.html"], /id="foldaway"/, "existing #foldaway links still land");
+  for (const href of ["foldaway-office.html#desks", "offcut-series.html", "commissions.html"]) assert.match(pages["index.html"].slice(0, pages["index.html"].indexOf('id="objects"')), new RegExp(`class="offer panel" href="${href}"`), "the hero shows all three offers: " + href);
   for (const f of ["index.html", "foldaway-office.html"]) assert.match(pages[f], /data-enquire[^>]*href="https:\/\/forms\.gle\/fJ7GCY5B9RoqRQf9A"/, "works without JavaScript");
 });
 
@@ -274,16 +273,16 @@ test("Stone Collection enquiries prefill only Comments and reach Studio as one j
   assert.doesNotMatch(html, /data-enquire/, "the desk selections must not overwrite stone enquiries");
 });
 
-test("every Stone Collection image is a WebP on disk and labelled as generated", () => {
+test("every Stone Collection image is a WebP on disk with alt text", () => {
   const html = pages["stone-collection.html"];
   const srcs = [...html.matchAll(/<img src="(assets\/stone\/[^"?]+)[^"]*"[^>]*alt="([^"]*)"/g)];
   assert.ok(srcs.length >= 15);
   for (const [, src, alt] of srcs) {
     const b = readFileSync(new URL("../" + src, import.meta.url));
     assert.equal(b.toString("latin1", 8, 12), "WEBP", src);
-    assert.match(alt, /^Generated image/, src);
+    assert.ok(alt.length > 10, src);
   }
-  for (const fig of html.match(/<figure[\s\S]*?<\/figure>/g)) assert.match(fig, /<figcaption>Generated image<\/figcaption>/);
+  
 });
 
 test("Ply Collection enquiries prefill only Comments and reach Studio as one job, not a workdesk", () => {
@@ -303,17 +302,17 @@ test("Ply Collection enquiries prefill only Comments and reach Studio as one job
   assert.doesNotMatch(html, /data-enquire/, "the desk selections must not overwrite ply enquiries");
 });
 
-test("every Ply Collection image is a WebP on disk and labelled as generated, and the pages link to it", () => {
+test("every Ply Collection image is a WebP on disk with alt text, and the pages link to it", () => {
   const html = pages["ply-collection.html"];
   const srcs = [...html.matchAll(/<img src="(assets\/ply\/[^"?]+)[^"]*"[^>]*alt="([^"]*)"/g)];
   assert.ok(srcs.length >= 12);
   for (const [, src, alt] of srcs) {
     const b = readFileSync(new URL("../" + src, import.meta.url));
     assert.equal(b.toString("latin1", 8, 12), "WEBP", src);
-    assert.match(alt, /^Generated image/, src);
+    assert.ok(alt.length > 10, src);
   }
   for (const [, href] of html.matchAll(/class="thumb"[^>]*|href="(assets\/ply\/[^"?]+)/g)) if (href) assert.equal(readFileSync(new URL("../" + href, import.meta.url)).toString("latin1", 8, 12), "WEBP", href);
-  for (const fig of html.match(/<figure[\s\S]*?<\/figure>/g)) assert.match(fig, /<figcaption>Generated image<\/figcaption>/);
+  
   for (const id of ["floating-bedside", "low-sideboard", "cross-coffee-table", "hall-bench"]) assert.match(pages["index.html"], new RegExp(`href="ply-collection.html#${id}"`));
   assert.match(pages["foldaway-office.html"], /href="ply-collection.html"/);
 });

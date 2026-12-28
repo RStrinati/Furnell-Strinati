@@ -149,3 +149,4 @@ Rico asked for a more design-focused site, premium products made lean. Built on 
 - Homepage names the Stone Collection alongside the Offcut Series, and mentions storage bays beside the desk.
 - Commissions describes smaller jobs and says jobs go up to $10,000 including installation (a data-placeholder span, job-limit), in line with the Victorian $10,000 domestic building limit.
 - Text-only change in index.html, commissions.html and offcut-series.html, so it carries across to the Pages CMS branch.
+- 28 Dec, on Rico's answer: the $10,000 figure is left out; "Generated image" labels removed (Rico: these are display images); collection pages end with "The images are renders of the designs."; the Foldaway Office section is off the homepage (it stays in the collection and on its own page).
