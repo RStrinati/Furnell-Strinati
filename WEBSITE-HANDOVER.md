@@ -150,3 +150,11 @@ Rico asked for a more design-focused site, premium products made lean. Built on 
 - Commissions describes smaller jobs and says jobs go up to $10,000 including installation (a data-placeholder span, job-limit), in line with the Victorian $10,000 domestic building limit.
 - Text-only change in index.html, commissions.html and offcut-series.html, so it carries across to the Pages CMS branch.
 - 28 Dec, on Rico's answer: the $10,000 figure is left out; "Generated image" labels removed (Rico: these are display images); collection pages end with "The images are renders of the designs."; the Foldaway Office section is off the homepage (it stays in the collection and on its own page).
+
+## Restructure from the design review (28 Dec, preview branch site/restructure)
+- Navigation: Timber, Stone, Custom Joinery, Studio, Enquire. New series pages timber.html and stone.html group every piece.
+- Homepage: three category tiles, four selected pieces, a Studio section ("Designed with making in mind.") and one enquiry band with four routes (timber, stone, custom joinery, something else). The full catalogue grid moved to the series pages.
+- Product pages: name above the image, sizes in mm, specification in a fold-out, extra views open in a lightbox (script.js).
+- Custom joinery page: new headline, intro and four steps. Desk page: overseas comparison table removed.
+- Copy: "made lean" headings replaced with design and material wording.
+- tools/restructure_dec28.py records the one-off change.

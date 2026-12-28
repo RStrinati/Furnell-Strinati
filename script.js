@@ -398,3 +398,27 @@ if (typeof document !== 'undefined') {
     controls.hidden = false;
   });
 }
+
+// Extra views of a piece open in a lightbox instead of a bare image file (28 Dec).
+// Without JavaScript the thumbnails still link to the full-size image.
+if (typeof document !== "undefined") {
+  const thumbs = [...document.querySelectorAll(".thumbs a.thumb")];
+  if (thumbs.length && typeof HTMLDialogElement === "function") {
+    const box = document.createElement("dialog");
+    box.className = "lightbox";
+    box.setAttribute("aria-label", "Larger view");
+    box.innerHTML = '<img alt=""><div class="lb-bar"><span class="lb-caption"></span><button type="button">Close</button></div>';
+    document.body.append(box);
+    const img = box.querySelector("img"), cap = box.querySelector(".lb-caption");
+    box.querySelector("button").addEventListener("click", () => box.close());
+    box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
+    for (const a of thumbs) {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        const alt = a.querySelector("img")?.alt || "";
+        img.src = a.href; img.alt = alt; cap.textContent = alt;
+        box.showModal();
+      });
+    }
+  }
+}

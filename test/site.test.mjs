@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { intake } from "../worker/model.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html", "stone-collection.html", "ply-collection.html", "commissions.html"].map((f) => [f, read(f)]));
+const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html", "stone-collection.html", "ply-collection.html", "commissions.html", "timber.html", "stone.html"].map((f) => [f, read(f)]));
 const sandbox = { module: { exports: {} }, URLSearchParams };
 vm.runInNewContext(read("script.js"), sandbox);
 const site = sandbox.module.exports;
@@ -95,7 +95,7 @@ for (const [name, html] of Object.entries(pages)) {
 }
 
 test("the public pages link to each other and keep the existing enquiry form", () => {
-  for (const href of ["foldaway-office.html#desks", "offcut-series.html", "commissions.html"]) assert.match(pages["index.html"].slice(0, pages["index.html"].indexOf('id="objects"')), new RegExp(`class="offer panel" href="${href}"`), "the hero shows all three offers: " + href);
+  for (const href of ["timber.html", "stone.html", "commissions.html"]) assert.match(pages["index.html"].slice(0, pages["index.html"].indexOf('id="objects"')), new RegExp(`class="offer panel" href="${href}"`), "the hero shows all three offers: " + href);
   for (const f of ["index.html", "foldaway-office.html"]) assert.match(pages[f], /data-enquire[^>]*href="https:\/\/forms\.gle\/fJ7GCY5B9RoqRQf9A"/, "works without JavaScript");
 });
 
@@ -144,9 +144,9 @@ test("the wall drawing follows the customer's width and configuration", () => {
   assert.doesNotMatch(site.wallDrawing({ configuration: "<script>", width: "<b>" }), /<script>|<b>/);
 });
 
-test("the product page compares fitted with shipped desks without naming a brand", () => {
+test("the desk page keeps its wall drawing and no longer compares itself with overseas desks", () => {
   const html = pages["foldaway-office.html"];
-  assert.match(html, /Made here, fitted or ready to hang\./);
+  assert.doesNotMatch(html, /Shipped fold-down desk/);
   assert.match(html, /id="wall-drawing"/);
   assert.doesNotMatch(html, /pith|stem|droptop/i);
 });
@@ -235,9 +235,9 @@ test("Offcut Series enquiries prefill only Comments and reach Studio as one job,
   assert.doesNotMatch(html, /data-enquire/, "the desk selections must not overwrite marble enquiries");
 });
 
-test("every public page has the same nav: Furniture, Objects, Commissions, Studio, Enquire (to the page's own enquiry where it has one)", () => {
+test("every public page has the same nav: Timber, Stone, Custom Joinery, Studio, Enquire (to the page's own enquiry where it has one)", () => {
   for (const [name, html] of Object.entries(pages))
-    assert.match(html, /<nav id="navigation"><a href="foldaway-office.html#desks">Furniture<\/a><a href="offcut-series.html">Objects<\/a><a href="commissions.html">Commissions<\/a><a href=".\/#studio">Studio<\/a><a class="button small" href="(?:foldaway-office.html#configure|#enquire)">Enquire<\/a><\/nav>/, name);
+    assert.match(html, /<nav id="navigation"><a href="timber.html">Timber<\/a><a href="stone.html">Stone<\/a><a href="commissions.html">Custom Joinery<\/a><a href=".\/#studio">Studio<\/a><a class="button small" href="(?:foldaway-office.html#configure|#enquire)">Enquire<\/a><\/nav>/, name);
 });
 
 test("no visitor-facing square-bracket placeholders remain", () => {
@@ -313,6 +313,22 @@ test("every Ply Collection image is a WebP on disk with alt text, and the pages 
   }
   for (const [, href] of html.matchAll(/class="thumb"[^>]*|href="(assets\/ply\/[^"?]+)/g)) if (href) assert.equal(readFileSync(new URL("../" + href, import.meta.url)).toString("latin1", 8, 12), "WEBP", href);
   
-  for (const id of ["floating-bedside", "low-sideboard", "cross-coffee-table", "hall-bench"]) assert.match(pages["index.html"], new RegExp(`href="ply-collection.html#${id}"`));
-  assert.match(pages["foldaway-office.html"], /href="ply-collection.html"/);
+  for (const id of ["floating-bedside", "low-sideboard", "cross-coffee-table", "hall-bench"]) assert.match(pages["timber.html"], new RegExp(`href="ply-collection.html#${id}"`));
+  assert.match(pages["timber.html"], /href="ply-collection.html"/);
+});
+
+test("the Timber and Stone pages list every piece, and the homepage enquiry covers all four routes", () => {
+  for (const id of ["cross-table", "ledge-mirror", "fluted-podium", "stack-candle-holder"]) assert.match(pages["stone.html"], new RegExp(`href="stone-collection.html#${id}"`));
+  assert.equal([...pages["stone.html"].matchAll(/class="item" href="offcut-series.html#pieces"/g)].length, 6);
+  assert.match(pages["timber.html"], /class="item" href="foldaway-office.html#desks"/);
+  const home = pages["index.html"];
+  for (const h of ["Timber furniture", "Stone furniture or objects", "Custom joinery", "Something else"]) assert.match(home, new RegExp(`<h3>${h}</h3>`));
+  for (const [, href] of home.matchAll(/data-(?:ply|stone|other|brief)[^>]*href="([^"]+)"/g)) {
+    const url = new URL(href.replace(/&amp;/g, "&"));
+    assert.equal(url.origin + url.pathname, site.FORM_URL);
+    assert.deepEqual([...url.searchParams.keys()].filter((k) => k.startsWith("entry.")), ["entry.839337160"]);
+    const jobs = intake([], [["28/12/2026 11:00:00", "Jo Client", "jo@example.org", "Northcote", "", url.searchParams.get("entry.839337160")]]);
+    assert.equal(jobs.length, 1, href);
+  }
+  assert.doesNotMatch(home, /id="foldaway"/, "the Foldaway Office has no section of its own on the homepage");
 });
