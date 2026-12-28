@@ -255,3 +255,5 @@ dialog.lightbox button{min-height:44px;padding:0 4px}
   .brief-step{grid-template-columns:1fr}
   .case-grid{grid-template-columns:1fr}
 }
+.brief .brief-kind input{width:20px;height:20px;padding:0;margin:0;border:0;flex:none}
+.brief .brief-kind label{white-space:nowrap}
