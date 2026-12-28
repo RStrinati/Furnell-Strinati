@@ -76,6 +76,39 @@ function enquiryComments(input, campaign) {
   return lines.join('\n');
 }
 
+// The homepage enquiry step: one comment per category, starting with a prefix Studio's
+// intake already knows. Labels avoid "desk" and "office" so non-desk enquiries never file
+// as a workdesk job; visitors' own words go in the form itself, as with the desk enquiry.
+const BRIEF_PREFIX = { timber: 'Ply Collection enquiry', stone: 'Stone Collection enquiry', offcut: 'Offcut Series enquiry', joinery: 'Commission enquiry: fitted joinery', general: 'General enquiry from the website' };
+const BRIEF_FIELDS = {
+  timber: [['timber_piece', 'Piece'], ['timber_size', 'Approximate size'], ['timber_top', 'Top'], ['timber_where', 'Location']],
+  stone: [['stone_piece', 'Piece'], ['stone_stone', 'Stone'], ['stone_size', 'Approximate size'], ['stone_qty', 'Quantity'], ['stone_where', 'Location']],
+  joinery: [['joinery_type', 'Project'], ['joinery_size', 'Approximate size'], ['joinery_material', 'Materials'], ['joinery_budget', 'Indicative budget'], ['joinery_where', 'Suburb']],
+  general: [['general_where', 'Location']],
+};
+function briefComments(kind, answers, campaign) {
+  const a = answers || {};
+  if (!BRIEF_FIELDS[kind]) kind = 'general';
+  const clean = (v) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').replace(SKIP_WORDS, '').replace(/\b(desk|office)s?\b/gi, 'workspace').replace(/\s{2,}/g, ' ').trim().slice(0, 120);
+  const piece = clean(a.stone_piece);
+  const prefix = kind === 'stone' && /^Offcut Series/.test(piece) ? BRIEF_PREFIX.offcut : BRIEF_PREFIX[kind];
+  const lines = [prefix];
+  for (const [key, label] of BRIEF_FIELDS[kind]) {
+    const v = clean(a[key]);
+    if (v) lines.push(label + ': ' + v);
+  }
+  const c = cleanCampaign(campaign);
+  if (c.source || c.campaign)
+    lines.push('Found us via: ' + [c.source, c.medium].filter(Boolean).join(' / ') + (c.campaign ? ' · campaign ' + c.campaign : '') + (c.content ? ' · ad ' + c.content : ''));
+  lines.push('More about my project:', '');
+  return lines.join('\n');
+}
+function briefURL(kind, answers, campaign) {
+  const params = new URLSearchParams({ usp: 'pp_url' });
+  params.set(FORM_COMMENTS, briefComments(kind, answers, campaign));
+  return FORM_URL + '?' + params.toString();
+}
+
 function enquiryURL(input, campaign) {
   const params = new URLSearchParams({ usp: 'pp_url' });
   params.set(FORM_COMMENTS, enquiryComments(input, campaign));
@@ -133,7 +166,7 @@ function wallDrawing(input) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 ${W} ${H + 60}" role="img" aria-label="${title}"><title>${title}</title>${out.join('')}</svg>`;
 }
 
-if (typeof module !== 'undefined') module.exports = { MODELS, DELIVERY, wallDrawing, cleanSelection, cleanCampaign, enquiryComments, enquiryURL, CONFIGURATIONS, FINISHES, CITIES, FORM_URL };
+if (typeof module !== 'undefined') module.exports = { MODELS, DELIVERY, wallDrawing, cleanSelection, cleanCampaign, enquiryComments, enquiryURL, briefComments, briefURL, CONFIGURATIONS, FINISHES, CITIES, FORM_URL };
 
 // ---- Browser behaviour ----
 if (typeof document !== 'undefined') {
@@ -286,8 +319,9 @@ if (typeof document !== 'undefined') {
     form.addEventListener('submit', (event) => event.preventDefault());
   }
   const priceTag = document.getElementById('fs-prices');
-  let PRICE_DATA = {};
+  let PRICE_DATA = {}, SENT_DATA = {};
   try { if (priceTag) PRICE_DATA = JSON.parse(priceTag.textContent); } catch (e) {}
+  try { const sentTag = document.getElementById('fs-prices-sent'); if (sentTag) SENT_DATA = JSON.parse(sentTag.textContent); } catch (e) {}
   const drawing = document.getElementById('wall-drawing');
   const caption = document.getElementById('plan-caption');
   const wallSize = document.getElementById('wall-size');
@@ -299,9 +333,15 @@ if (typeof document !== 'undefined') {
     if (model) {
       const finish = s.finish && s.finish !== 'ply' ? '-' + s.finish : '';
       drawing.innerHTML = `<img src="assets/desks/fs02-${model}${finish}.webp" width="1000" height="1000" alt="F/S 02 · ${model} in ${FINISHES[s.finish || 'ply'][0].toLowerCase()}, open">`;
-      const fitted = PRICE_DATA[model] && PRICE_DATA[model][s.finish || 'ply'];
-      const cost = fitted ? (s.finish ? ': ' : ': from ') + '$' + fitted.toLocaleString('en-AU') + ' fitted, including GST' : '';
+      const sentPrice = s.delivery === 'sent' && SENT_DATA[model] && SENT_DATA[model][s.finish || 'ply'];
+      const price = sentPrice || (PRICE_DATA[model] && PRICE_DATA[model][s.finish || 'ply']);
+      const how = sentPrice ? ' sent ready to hang, before freight, including GST' : ' fitted, including GST';
+      const cost = price ? (s.finish ? ': ' : ': from ') + '$' + price.toLocaleString('en-AU') + how : '';
       if (caption) caption.textContent = 'F/S 02 · ' + model + ' in ' + FINISHES[s.finish || 'ply'][0].toLowerCase() + ', open' + cost + '. Colours are indicative.';
+    } else if (!s.configuration) {
+      // Nothing chosen yet: show the middle size, not a made-to-measure wall.
+      drawing.innerHTML = '<img src="assets/desks/fs02-120.webp" width="1000" height="1000" alt="F/S 02 · 120 in birch plywood, open">';
+      if (caption) caption.textContent = 'Choose a desk above to see it here. Shown: the F/S 02 · 120, open.';
     } else {
       drawing.innerHTML = wallDrawing(s);
       if (caption) caption.textContent = 'Indicative front view, closed. The dashed line is the desktop when open. A made-to-measure design is drawn from the site measure.';
@@ -330,14 +370,19 @@ if (typeof document !== 'undefined') {
       track('model_finish', { finish: finish || 'PLY' }, (ref || '') + finish);
       if (ref) show();
     });
+    let seq = 0;
     async function show() {
+      const mine = ++seq;
       if (stop) { stop(); stop = null; }
       stage.textContent = 'Loading the 3D model…';
       states.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.state === state)));
       try {
         const { showModel } = await import('./assets/model3d.js');
-        stop = await showModel(stage, `assets/models/${ref}${finish ? '-' + finish : ''}${state === 'closed' ? '-closed' : ''}.glb`);
+        const done = await showModel(stage, `assets/models/${ref}${finish ? '-' + finish : ''}${state === 'closed' ? '-closed' : ''}.glb`);
+        if (mine !== seq) { if (done) done(); return; }
+        stop = done;
       } catch (err) {
+        if (mine !== seq) return;
         stage.textContent = "The 3D view couldn't load on this device. The sizes are on the cards above." + (query.has('debug') ? ' (' + (err && err.message) + ')' : '');
       }
     }
@@ -399,26 +444,72 @@ if (typeof document !== 'undefined') {
   });
 }
 
-// Extra views of a piece open in a lightbox instead of a bare image file (28 Dec).
+// Extra views of a piece open in a lightbox instead of a bare image file.
 // Without JavaScript the thumbnails still link to the full-size image.
 if (typeof document !== "undefined") {
-  const thumbs = [...document.querySelectorAll(".thumbs a.thumb")];
-  if (thumbs.length && typeof HTMLDialogElement === "function") {
+  const groups = [...document.querySelectorAll(".thumbs")].map((g) => [...g.querySelectorAll("a.thumb")]).filter((g) => g.length);
+  if (groups.length && typeof HTMLDialogElement === "function") {
     const box = document.createElement("dialog");
     box.className = "lightbox";
     box.setAttribute("aria-label", "Larger view");
-    box.innerHTML = '<img alt=""><div class="lb-bar"><span class="lb-caption"></span><button type="button">Close</button></div>';
+    box.innerHTML = '<img alt=""><div class="lb-bar"><button type="button" data-lb="-1">Previous</button><span class="lb-caption" aria-live="polite"></span><button type="button" data-lb="1">Next</button><button type="button" data-lb="close">Close</button></div>';
     document.body.append(box);
     const img = box.querySelector("img"), cap = box.querySelector(".lb-caption");
-    box.querySelector("button").addEventListener("click", () => box.close());
+    let group = [], index = 0, opener = null;
+    const show = (i) => {
+      index = (i + group.length) % group.length;
+      const a = group[index];
+      const alt = a.querySelector("img")?.alt || "";
+      img.src = a.href; img.alt = alt;
+      cap.textContent = alt + (group.length > 1 ? ` (${index + 1} of ${group.length})` : "");
+    };
+    box.querySelectorAll("[data-lb]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.lb === "close") box.close(); else show(index + Number(b.dataset.lb));
+    }));
     box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
-    for (const a of thumbs) {
-      a.addEventListener("click", (e) => {
-        e.preventDefault();
-        const alt = a.querySelector("img")?.alt || "";
-        img.src = a.href; img.alt = alt; cap.textContent = alt;
-        box.showModal();
-      });
-    }
+    box.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") { e.preventDefault(); show(index - 1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); show(index + 1); }
+    });
+    box.addEventListener("close", () => { if (opener) opener.focus(); });
+    for (const g of groups) g.forEach((a, i) => a.addEventListener("click", (e) => {
+      e.preventDefault();
+      group = g; opener = a;
+      box.querySelectorAll('[data-lb="-1"],[data-lb="1"]').forEach((b) => (b.hidden = g.length < 2));
+      show(i);
+      box.showModal();
+      box.querySelector('[data-lb="close"]').focus();
+    }));
+  }
+
+  // Homepage enquiry step: show only the questions for the chosen category,
+  // then open the existing form with the answers in its Comments box.
+  const brief = document.querySelector("[data-brief-form]");
+  if (brief) {
+    const link = brief.querySelector("[data-brief-link]");
+    const go = brief.querySelector(".brief-go");
+    const deskNote = brief.querySelector(".brief-desk");
+    const campaign = (() => {
+      try {
+        const v = JSON.parse(localStorage.getItem("fs-campaign") || "null");
+        return v && Date.now() - v.at < 30 * 24 * 60 * 60 * 1000 ? v : {};
+      } catch (e) { return {}; }
+    })();
+    const update = () => {
+      const data = new FormData(brief);
+      const kind = data.get("kind");
+      brief.querySelectorAll(".brief-step").forEach((s) => (s.hidden = s.dataset.kind !== kind));
+      const desk = kind === "timber" && data.get("timber_piece") === "Foldaway Office desk";
+      if (deskNote) deskNote.hidden = !desk;
+      go.hidden = !kind || desk;
+      if (kind && !desk) link.href = briefURL(kind, Object.fromEntries(data.entries()), campaign);
+    };
+    brief.addEventListener("change", update);
+    brief.addEventListener("input", update);
+    brief.addEventListener("submit", (e) => e.preventDefault());
+    brief.hidden = false;
+    const fallback = document.querySelector("[data-brief-fallback]");
+    if (fallback) fallback.classList.add("after-brief");
+    update();
   }
 }

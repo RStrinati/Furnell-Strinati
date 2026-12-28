@@ -158,3 +158,12 @@ Rico asked for a more design-focused site, premium products made lean. Built on 
 - Custom joinery page: new headline, intro and four steps. Desk page: overseas comparison table removed.
 - Copy: "made lean" headings replaced with design and material wording.
 - tools/restructure_dec28.py records the one-off change.
+
+## Phase 2 refinements (28 Dec, preview branch site/phase2)
+- Image tags: "Concept visualisation", "Technical illustration", "Completed project" on every image card; set `--prov:none` in design.css to hide them all.
+- Offcut Series pieces have their own anchors (desk-set, bookends, trays-and-boards, plinths-and-risers, candle-and-incense-holders, side-table); stone.html links to each.
+- Homepage: phone layout stacks the three offers; new panel lines; Studio text; one enquiry step (script.js briefComments/briefURL) that opens the same Google Form with Comments only. Labels avoid "desk"/"office" so Studio never files them as a workdesk.
+- Custom Joinery: five service types and a case study built from the three real installation photos.
+- Desk enquiry: no 2400 mm wall when nothing is chosen; the caption shows the sent price when "Sent ready to hang" is picked (fs-prices-sent, from tools/prices.json); a slow 3D load can't replace a newer choice.
+- Lightbox: previous/next, arrow keys, Escape, focus back to the thumbnail. Menu shows the current section (aria-current). Placeholder and note text darkened for contrast. Share images added to the collection pages.
+- docs/ASSET-REGISTER.md and docs/PHASE2-NOTES.md (product references, photos needed, decisions).

@@ -237,7 +237,7 @@ test("Offcut Series enquiries prefill only Comments and reach Studio as one job,
 
 test("every public page has the same nav: Timber, Stone, Custom Joinery, Studio, Enquire (to the page's own enquiry where it has one)", () => {
   for (const [name, html] of Object.entries(pages))
-    assert.match(html, /<nav id="navigation"><a href="timber.html">Timber<\/a><a href="stone.html">Stone<\/a><a href="commissions.html">Custom Joinery<\/a><a href=".\/#studio">Studio<\/a><a class="button small" href="(?:foldaway-office.html#configure|#enquire)">Enquire<\/a><\/nav>/, name);
+    assert.match(html, /<nav id="navigation"><a href="timber.html"(?: aria-current="page")?>Timber<\/a><a href="stone.html"(?: aria-current="page")?>Stone<\/a><a href="commissions.html"(?: aria-current="page")?>Custom Joinery<\/a><a href=".\/#studio">Studio<\/a><a class="button small" href="(?:foldaway-office.html#configure|#enquire)">Enquire<\/a><\/nav>/, name);
 });
 
 test("no visitor-facing square-bracket placeholders remain", () => {
@@ -319,7 +319,10 @@ test("every Ply Collection image is a WebP on disk with alt text, and the pages 
 
 test("the Timber and Stone pages list every piece, and the homepage enquiry covers all four routes", () => {
   for (const id of ["cross-table", "ledge-mirror", "fluted-podium", "stack-candle-holder"]) assert.match(pages["stone.html"], new RegExp(`href="stone-collection.html#${id}"`));
-  assert.equal([...pages["stone.html"].matchAll(/class="item" href="offcut-series.html#pieces"/g)].length, 6);
+  for (const id of ["desk-set", "bookends", "trays-and-boards", "plinths-and-risers", "candle-and-incense-holders", "side-table"]) {
+    assert.match(pages["stone.html"], new RegExp(`class="item" href="offcut-series.html#${id}"`), id);
+    assert.match(pages["offcut-series.html"], new RegExp(`<article class="piece" id="${id}">`), id);
+  }
   assert.match(pages["timber.html"], /class="item" href="foldaway-office.html#desks"/);
   const home = pages["index.html"];
   for (const h of ["Timber furniture", "Stone furniture or objects", "Custom joinery", "Something else"]) assert.match(home, new RegExp(`<h3>${h}</h3>`));
@@ -331,4 +334,47 @@ test("the Timber and Stone pages list every piece, and the homepage enquiry cove
     assert.equal(jobs.length, 1, href);
   }
   assert.doesNotMatch(home, /id="foldaway"/, "the Foldaway Office has no section of its own on the homepage");
+});
+
+test("the homepage enquiry step files each category as one job, never as a workdesk, and keeps only Comments", () => {
+  const cases = [
+    ["timber", { timber_piece: "Low Sideboard", timber_size: "1.8 m", timber_top: "Stone top", timber_where: "Brunswick" }, /^Ply Collection enquiry/],
+    ["stone", { stone_piece: "Cross Table", stone_stone: "Carrara", stone_qty: "1" }, /^Stone Collection enquiry/],
+    ["stone", { stone_piece: "Offcut Series: bookends", stone_stone: "Arabescato" }, /^Offcut Series enquiry/],
+    ["joinery", { joinery_type: "A study or workspace", joinery_material: "Timber", joinery_where: "Carlton" }, /^Commission enquiry: fitted joinery/],
+    ["general", { general_where: "Geelong" }, /^General enquiry from the website/],
+    ["joinery", { joinery_size: "home office desk, a test sample" }, /^Commission enquiry/],
+  ];
+  for (const [kind, answers, prefix] of cases) {
+    const url = new URL(site.briefURL(kind, answers));
+    assert.equal(url.origin + url.pathname, site.FORM_URL);
+    assert.deepEqual([...url.searchParams.keys()].filter((k) => k.startsWith("entry.")), ["entry.839337160"]);
+    const comments = url.searchParams.get("entry.839337160");
+    assert.match(comments, prefix);
+    assert.doesNotMatch(comments, /\b(test|dummy|sample|testing)\b/i);
+    const jobs = intake([], [["28/12/2026 12:00:00", "Sam Client", "sam@example.org", "Carlton", "", comments]]);
+    assert.equal(jobs.length, 1, comments);
+    assert.notEqual(jobs[0][6], "Custom workdesk", comments);
+  }
+  assert.doesNotMatch(site.briefComments("timber", {}), /Configuration|Finish|Delivery/, "desk selections never reach other enquiries");
+  assert.match(pages["index.html"], /data-brief-form hidden/, "without JavaScript the plain links stay");
+});
+
+test("concept images carry a discreet tag that one CSS setting turns off, and real photos say so", () => {
+  for (const f of ["index.html", "timber.html", "stone.html", "stone-collection.html", "ply-collection.html", "offcut-series.html"]) {
+    for (const [holder] of pages[f].matchAll(/<(?:span|figure) class="(?:item-image|panel-image|piece-image)[^"]*"[^>]*>\s*<img src="assets\/(?:ply|stone|offcut)\/[^>]*>[^<]*(?:<span[^>]*>[^<]*<\/span>)?/g))
+      assert.match(holder, /<span class="tag prov">Concept visualisation<\/span>/, f + ": " + holder.slice(0, 90));
+  }
+  assert.match(pages["commissions.html"], /room-view\.webp[^>]*><span class="tag prov">Completed project<\/span>/);
+  assert.match(read("design.css"), /--prov:block/);
+  assert.match(read("design.css"), /\.prov\{display:var\(--prov\)/);
+});
+
+test("the desk enquiry shows the sent price when sent is chosen, from the approved price list", () => {
+  const prices = JSON.parse(read("tools/prices.json")).models;
+  const sent = JSON.parse(pages["foldaway-office.html"].match(/id="fs-prices-sent">([^<]*)</)[1]);
+  for (const m of ["100", "120", "160"]) for (const f of ["ply", "white", "oak", "mdf"]) assert.equal(sent[m][f], prices[m][f].sent, m + f);
+  const js = read("script.js");
+  assert.match(js, /s\.delivery === 'sent' && SENT_DATA/);
+  assert.match(js, /Nothing chosen yet: show the middle size/);
 });
