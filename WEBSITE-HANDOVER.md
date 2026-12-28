@@ -132,3 +132,15 @@ Rico asked for a more design-focused site, premium products made lean. Built on 
 - Images: `assets/stone/` (1000 x 1250 WebP and 480 x 600 thumbnails), all generated with `tools/render_stone_collection.py` (Blender Cycles, `pip install bpy==5.3.1`, run `python tools/render_stone_collection.py OUT_DIR [shot ...]`). Every image is labelled "Generated image" on the page; a test checks this.
 - Not decided: names, prices, Patrick's agreement to the larger stone pieces, real photos once pieces are made.
 - `design.css` cache key moved to v=fs3 on every page.
+
+## Ply Collection page (branch `site/ply-collection`, 28 December 2026, not merged)
+
+- New page `ply-collection.html` under Furniture: four birch ply pieces Rico picked on 28 Dec, each with a lead image, more images, size, material, top, "Price on enquiry" and its own enquiry link (Comments only, starting "Ply Collection enquiry", so Studio intake files it as one job and not as a workdesk).
+  - F/S 03 Floating Bedside: wall-hung on the desk's aluminium cleat, one drawer with a finger scoop, ply or stone top (shown in Rosso Levanto).
+  - F/S 04 Low Sideboard: inset doors between full-depth dividers, recessed plinth, ply or travertine top.
+  - F/S 05 Cross Coffee Table: two laminated ply legs cross-halved at the centre, ply top or round Carrara top.
+  - F/S 06 Hall Bench: laminated ply ends, shoe shelf and back rail with through tenons and bolts, ply or travertine seat.
+- Homepage collection grid: the four pieces after the desk, and the note names the Ply Collection. Foldaway Office page: a band to the Ply Collection after the desks.
+- Images: `assets/ply/` (1000 x 1250 WebP and 480 x 600 thumbnails), generated with `tools/render_ply_pieces.py` from the F/S 02 Builder's parts (`tools/ply-pieces.json`, written by the Builder's `tools/dump_pieces.rb`), so they match the SketchUp files. Every image is labelled "Generated image"; a test checks this.
+- The pieces are built, priced and exported in the F/S 02 Builder 1.9.0 (project files, `fs02-sketchup/PLY-PIECES.md`).
+- Not decided: names, prices (the Builder has sample prices), Patrick's check of the details, real photos once pieces are made.

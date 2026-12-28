@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { intake } from "../worker/model.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html", "stone-collection.html", "commissions.html"].map((f) => [f, read(f)]));
+const pages = Object.fromEntries(["index.html", "foldaway-office.html", "made-to-measure.html", "fs02-100.html", "fs02-120.html", "fs02-160.html", "offcut-series.html", "stone-collection.html", "ply-collection.html", "commissions.html"].map((f) => [f, read(f)]));
 const sandbox = { module: { exports: {} }, URLSearchParams };
 vm.runInNewContext(read("script.js"), sandbox);
 const site = sandbox.module.exports;
@@ -284,4 +284,36 @@ test("every Stone Collection image is a WebP on disk and labelled as generated",
     assert.match(alt, /^Generated image/, src);
   }
   for (const fig of html.match(/<figure[\s\S]*?<\/figure>/g)) assert.match(fig, /<figcaption>Generated image<\/figcaption>/);
+});
+
+test("Ply Collection enquiries prefill only Comments and reach Studio as one job, not a workdesk", () => {
+  const html = pages["ply-collection.html"];
+  const links = [...html.matchAll(/data-ply[^>]*href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  assert.equal(links.length, 5, "one link per piece plus the main enquiry");
+  for (const href of links) {
+    const url = new URL(href);
+    assert.equal(url.origin + url.pathname, site.FORM_URL);
+    assert.deepEqual([...url.searchParams.keys()].filter((k) => k.startsWith("entry.")), ["entry.839337160"]);
+    const comments = url.searchParams.get("entry.839337160");
+    assert.match(comments, /^Ply Collection enquiry/);
+    const jobs = intake([], [["28/12/2026 10:00:00", "Sam Client", "sam@example.org", "Carlton", "", comments]]);
+    assert.equal(jobs.length, 1, comments);
+    assert.notEqual(jobs[0][6], "Custom workdesk", comments);
+  }
+  assert.doesNotMatch(html, /data-enquire/, "the desk selections must not overwrite ply enquiries");
+});
+
+test("every Ply Collection image is a WebP on disk and labelled as generated, and the pages link to it", () => {
+  const html = pages["ply-collection.html"];
+  const srcs = [...html.matchAll(/<img src="(assets\/ply\/[^"?]+)[^"]*"[^>]*alt="([^"]*)"/g)];
+  assert.ok(srcs.length >= 12);
+  for (const [, src, alt] of srcs) {
+    const b = readFileSync(new URL("../" + src, import.meta.url));
+    assert.equal(b.toString("latin1", 8, 12), "WEBP", src);
+    assert.match(alt, /^Generated image/, src);
+  }
+  for (const [, href] of html.matchAll(/class="thumb"[^>]*|href="(assets\/ply\/[^"?]+)/g)) if (href) assert.equal(readFileSync(new URL("../" + href, import.meta.url)).toString("latin1", 8, 12), "WEBP", href);
+  for (const fig of html.match(/<figure[\s\S]*?<\/figure>/g)) assert.match(fig, /<figcaption>Generated image<\/figcaption>/);
+  for (const id of ["floating-bedside", "low-sideboard", "cross-coffee-table", "hall-bench"]) assert.match(pages["index.html"], new RegExp(`href="ply-collection.html#${id}"`));
+  assert.match(pages["foldaway-office.html"], /href="ply-collection.html"/);
 });
