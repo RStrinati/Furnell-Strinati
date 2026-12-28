@@ -144,3 +144,8 @@ Rico asked for a more design-focused site, premium products made lean. Built on 
 - Images: `assets/ply/` (1000 x 1250 WebP and 480 x 600 thumbnails), generated with `tools/render_ply_pieces.py` from the F/S 02 Builder's parts (`tools/ply-pieces.json`, written by the Builder's `tools/dump_pieces.rb`), so they match the SketchUp files. Every image is labelled "Generated image"; a test checks this.
 - The pieces are built, priced and exported in the F/S 02 Builder 1.9.0 (project files, `fs02-sketchup/PLY-PIECES.md`).
 - Not decided: names, prices (the Builder has sample prices), Patrick's check of the details, real photos once pieces are made.
+## Text refined to the offerings (28 Dec)
+- "Architect" wording removed: neither partner is a registered architect, and "architect" is a protected title in Victoria. The site now says the partners "trained in architecture".
+- Homepage names the Stone Collection alongside the Offcut Series, and mentions storage bays beside the desk.
+- Commissions describes smaller jobs and says jobs go up to $10,000 including installation (a data-placeholder span, job-limit), in line with the Victorian $10,000 domestic building limit.
+- Text-only change in index.html, commissions.html and offcut-series.html, so it carries across to the Pages CMS branch.
