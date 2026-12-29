@@ -302,7 +302,18 @@ if (typeof document !== 'undefined') {
     if (s.width && form.elements.width) form.elements.width.value = s.width;
     if (s.height && form.elements.height) form.elements.height.value = s.height;
     s.equipment.forEach((e) => { const box = form.querySelector(`[name=equipment][value=${e}]`); if (box) box.checked = true; });
+    // Fitting is offered in Melbourne only: in Sydney the desk is sent ready to hang.
+    const fitOnlyMelbourne = () => {
+      const city = form.elements.city, delivery = form.elements.delivery;
+      const fitted = delivery && delivery.querySelector && delivery.querySelector('option[value=fitted]');
+      if (!city || !fitted) return;
+      const sydney = city.value === 'sydney';
+      fitted.disabled = sydney;
+      if (sydney && delivery.value === 'fitted') delivery.value = 'sent';
+    };
+    fitOnlyMelbourne();
     form.addEventListener('change', (event) => {
+      fitOnlyMelbourne();
       const data = new FormData(form);
       const next = save({
         configuration: data.get('configuration'),

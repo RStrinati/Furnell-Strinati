@@ -378,3 +378,11 @@ test("the desk enquiry shows the sent price when sent is chosen, from the approv
   assert.match(js, /s\.delivery === 'sent' && SENT_DATA/);
   assert.match(js, /Nothing chosen yet: show the middle size/);
 });
+
+test("no page offers fitting in Sydney (NSW licence)", () => {
+  for (const [f, html] of Object.entries(pages)) {
+    const text = html.replace(/<title>[^<]*<\/title>|<meta property="og:title"[^>]*>/g, "");
+    assert.doesNotMatch(text, /fit(ted)?[^.<]{0,40}Sydney/i, f);
+  }
+  assert.match(read("script.js"), /fitOnlyMelbourne/);
+});
