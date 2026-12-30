@@ -41,7 +41,8 @@ function cleanSelection(input) {
     height: mm(s.height),
     equipment: Array.isArray(s.equipment) ? [...new Set(s.equipment.filter((e) => EQUIPMENT[e]))] : [],
     city: CITIES[s.city] ? s.city : null,
-    delivery: DELIVERY[s.delivery] ? s.delivery : null,
+    // Sydney has one fulfilment option, even when a Melbourne preference was saved.
+    delivery: s.city === 'sydney' ? 'sent' : (DELIVERY[s.delivery] ? s.delivery : null),
   };
 }
 
@@ -309,7 +310,12 @@ if (typeof document !== 'undefined') {
       if (!city || !fitted) return;
       const sydney = city.value === 'sydney';
       fitted.disabled = sydney;
-      if (sydney && delivery.value === 'fitted') delivery.value = 'sent';
+      const unsure = delivery.querySelector('option[value=""]');
+      if (unsure) unsure.disabled = sydney;
+      if (sydney) {
+        delivery.value = 'sent';
+        save({ city: 'sydney', delivery: 'sent' });
+      }
     };
     fitOnlyMelbourne();
     form.addEventListener('change', (event) => {
@@ -345,8 +351,8 @@ if (typeof document !== 'undefined') {
       const finish = s.finish && s.finish !== 'ply' ? '-' + s.finish : '';
       drawing.innerHTML = `<img src="assets/desks/fs02-${model}${finish}.webp" width="1000" height="1000" alt="F/S 02 · ${model} in ${FINISHES[s.finish || 'ply'][0].toLowerCase()}, open">`;
       const sentPrice = s.delivery === 'sent' && SENT_DATA[model] && SENT_DATA[model][s.finish || 'ply'];
-      const price = sentPrice || (PRICE_DATA[model] && PRICE_DATA[model][s.finish || 'ply']);
-      const how = sentPrice ? ' sent ready to hang, before freight, including GST' : ' fitted, including GST';
+      const price = s.delivery === 'sent' ? sentPrice : (PRICE_DATA[model] && PRICE_DATA[model][s.finish || 'ply']);
+      const how = s.delivery === 'sent' ? ' sent ready to hang, before freight, including GST' : ' fitted, including GST';
       const cost = price ? (s.finish ? ': ' : ': from ') + '$' + price.toLocaleString('en-AU') + how : '';
       if (caption) caption.textContent = 'F/S 02 · ' + model + ' in ' + FINISHES[s.finish || 'ply'][0].toLowerCase() + ', open' + cost + '. Colours are indicative.';
     } else if (!s.configuration) {
