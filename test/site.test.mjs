@@ -386,3 +386,57 @@ test("no page offers fitting in Sydney (NSW licence)", () => {
   }
   assert.match(read("script.js"), /fitOnlyMelbourne/);
 });
+
+
+test("Sydney desk landing normalizes saved Melbourne fitting before pricing and enquiry", () => {
+  const html = pages["foldaway-office.html"];
+  const boot = (saved, search, hasSentPrices = true) => {
+    const storage = new Map([["fs-enquiry", JSON.stringify(saved)]]);
+    const fitted = { disabled: false }, unsure = { disabled: false };
+    const elements = {
+      city: { value: "" }, finish: { value: "" }, width: { value: "" }, height: { value: "" },
+      delivery: { value: "", querySelector: (selector) => selector.includes("fitted") ? fitted : unsure },
+    };
+    const form = { elements, querySelector: (selector) => selector.includes("configuration") ? {} : null, addEventListener() {} };
+    const caption = { textContent: "" }, link = { href: "", addEventListener() {} };
+    const byId = {
+      "configure-form": form, "plan-caption": caption, "wall-drawing": { innerHTML: "" },
+      "fs-prices": { textContent: html.match(/id="fs-prices">([^<]*)</)[1] },
+      "fs-prices-sent": { textContent: hasSentPrices ? html.match(/id="fs-prices-sent">([^<]*)</)[1] : "{}" },
+    };
+    const document = {
+      body: { dataset: {} },
+      getElementById: (key) => byId[key] || null,
+      querySelector: () => null,
+      querySelectorAll: (selector) => selector === "a[data-enquire]" ? [link] : [],
+    };
+    const localStorage = { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
+    vm.runInNewContext(read("script.js"), { document, location: { search }, localStorage, URLSearchParams });
+    return {
+      city: elements.city.value, delivery: elements.delivery.value, fittedDisabled: fitted.disabled,
+      caption: caption.textContent, comments: new URL(link.href).searchParams.get("entry.839337160"),
+      saved: JSON.parse(storage.get("fs-enquiry")),
+    };
+  };
+  const previous = { city: "melbourne", configuration: "m120", finish: "oak", delivery: "fitted" };
+  const sydney = boot(previous, "?city=sydney&model=m120&utm_source=facebook&utm_medium=paid&utm_campaign=foldaway-sydney");
+  assert.equal(sydney.city, "sydney");
+  assert.equal(sydney.delivery, "sent");
+  assert.equal(sydney.saved.delivery, "sent");
+  assert.equal(sydney.fittedDisabled, true);
+  assert.match(sydney.caption, /\$4,307 sent ready to hang, before freight/);
+  assert.match(sydney.comments, /City: Sydney/);
+  assert.match(sydney.comments, /Delivery: Sent assembled, ready to hang/);
+  assert.match(sydney.comments, /Found us via: facebook \/ paid · campaign foldaway-sydney/);
+  assert.doesNotMatch(sydney.comments, /Fitted by Furnell Strinati/);
+  const fresh = boot({}, "?city=sydney&model=m120");
+  assert.equal(fresh.delivery, "sent");
+  assert.match(fresh.caption, /\$3,807 sent ready to hang/);
+  const melbourne = boot(previous, "?city=melbourne&model=m120");
+  assert.equal(melbourne.delivery, "fitted");
+  assert.equal(melbourne.fittedDisabled, false);
+  assert.match(melbourne.caption, /\$4,722 fitted/);
+  assert.match(melbourne.comments, /Delivery: Fitted by Furnell Strinati/);
+  const missingSentPrice = boot(previous, "?city=sydney&model=m120", false);
+  assert.doesNotMatch(missingSentPrice.caption, /fitted|\$4,722/);
+});
